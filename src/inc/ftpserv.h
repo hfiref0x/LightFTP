@@ -41,6 +41,7 @@
 #include <dirent.h>
 #include <pthread.h>
 #include <sys/socket.h>
+#include <sys/epoll.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <arpa/inet.h>
@@ -64,6 +65,8 @@
 typedef struct {
     char*           config_file;
     uint64_t        max_users;
+    uint64_t        max_users_per_ip;
+    uint64_t        idle_timeout;
     uint64_t        enable_keepalive;
     int             file_open_flags;
     in_port_t       port;
@@ -98,6 +101,25 @@ typedef struct {
 
 #define TRANSMIT_BUFFER_SIZE    65536
 
+/* epoll event loop tunables */
+#define FTP_EPOLL_EVENTS            256
+#define FTP_TICK_MS                 500
+#define FTP_CMD_BUFFER_SIZE         PATH_MAX
+#define FTP_OUT_BUFFER_SIZE         16384
+#define FTP_OUT_HIGH_WATER          8192
+#define FTP_XFER_BUDGET             (1024 * 1024)
+#define FTP_ACCEPT_BURST            64
+#define FTP_AUTH_THREADS            2
+
+#define FTP_DEFAULT_IDLE_TIMEOUT    300
+#define FTP_LOGIN_TIMEOUT           120
+#define FTP_TLS_TIMEOUT             40
+#define FTP_CLOSE_TIMEOUT           5
+#define FTP_DATA_CONNECT_TIMEOUT    60
+#define FTP_DATA_STALL_TIMEOUT      120
+#define FTP_LOGIN_FAIL_DELAY_MS     1000
+#define FTP_LOGIN_MAX_FAILURES      5
+
 typedef struct {
     uint64_t    data_rx;
     uint64_t    data_tx;
@@ -105,61 +127,84 @@ typedef struct {
     uint64_t    files_tx;
 } session_stats, *psession_stats;
 
+struct ftp_context;
+struct xfer_ctx;
+
+#define EV_LISTEN   1
+#define EV_WAKE     2
+#define EV_CONTROL  3
+#define EV_DATA     4
+#define EV_PASV     5
+
+/* epoll registration of one file descriptor; epoll_event.data.ptr points here */
 typedef struct {
-    int                 busy;
+    int                 type;
+    struct ftp_context  *ctx;
+    int                 fd;
+    uint32_t            events;
+    int                 registered;
+} ev_handle;
+
+/* control connection state, see ctl_pump() */
+#define CS_NORMAL           0
+#define CS_TLS_START        1
+#define CS_TLS_HANDSHAKE    2
+#define CS_AUTH             3
+#define CS_AUTH_DELAY       4
+#define CS_CLOSING          5
+#define CS_LINGER           6
+
+typedef struct ftp_context {
+    struct ftp_context  *next;
+    struct ftp_context  *prev;
+    ev_handle           ev_ctl;
+    ev_handle           ev_data;
+    ev_handle           ev_pasv;
+    int                 dead;
+    int                 fatal;
+    int                 cstate;
+    int                 ready_ctl;
+    int                 ready_xfer;
+    int                 hs_want_write;
+    int64_t             last_io_ms;
+    int64_t             delay_until_ms;
+    unsigned int        login_failures;
     SOCKET              control_socket;
     SOCKET              data_socket;
-    /*
-     * data_lock serializes replacing/closing data_socket with shutdown()
-     * called on it from the control thread, so an fd is never used after close.
-     */
-    pthread_mutex_t     data_lock;
-
-    /*
-     * Control connection TLS: a gnutls session must not be used by two threads
-     * at once, so the worker hands its final reply to the control thread.
-    */
-    int                 wake_pipe[2];
-    const char          *worker_reply;
-    int                 ctrl_handoff;
-
-    pthread_t           worker_thread_id;
-    /*
-     * worker_thread_valid is output of pthread_create
-     * therefore zero is VALID indicator and -1 is invalid.
-     */
-    int                 worker_thread_valid;
-    int                 worker_thread_abort;
+    SOCKET              pasv_socket;
+    size_t              rlen;
+    size_t              olen;
+    size_t              ooff;
+    size_t              tls_send_len;
+    struct xfer_ctx     *xfer;
     in_addr_t           server_ipv4;
     in_addr_t           client_ipv4;
     in_addr_t           data_ipv4;
     in_port_t           data_port;
-    int                 file_fd;
     int                 mode;
     int                 access;
     unsigned int        session_id;
     int                 data_protection_level;
     off_t               rest_point;
     uint64_t            block_size; // reserved for future use
+    gnutls_session_t    tls_session;
+    gnutls_session_t    tls_hs;
+    session_stats       stats;
+    char                rbuf[FTP_CMD_BUFFER_SIZE];
+    char                obuf[FTP_OUT_BUFFER_SIZE];
     char                current_dir[PATH_MAX];
     char                user_name[PATH_MAX];
     char                root_dir[PATH_MAX];
     char                rn_from[PATH_MAX];
     char                file_name[2*PATH_MAX];
-    gnutls_session_t    tls_session;
-    session_stats       stats;
 } ftp_context, *pftp_context;
 
-#define LIST_TYPE_UNIX  0
-#define LIST_TYPE_MLSD  1
-#define STOR_TYPE_RECREATE_TRUNC  0
-#define STOR_TYPE_APPEND  1
-
-typedef struct {
-    pftp_context  context;
-    char          th_file_name[2*PATH_MAX];
-    int           fn_type;
-} thcontext, *pthcontext;
+#define XT_NONE     0
+#define XT_LIST     1
+#define XT_MLSD     2
+#define XT_RETR     3
+#define XT_STOR     4
+#define XT_APPE     5
 
 typedef ssize_t (*ftproutine) (pftp_context context, const char* params);
 
@@ -167,16 +212,6 @@ typedef struct {
     const char* name;
     ftproutine  proc;
 } ftproutine_entry, *pftproutine_entry;
-
-typedef void * (*pstartroutine)(pthcontext);
-
-typedef enum {
-    XFER_OK = 0,
-    XFER_NO_FILE,
-    XFER_SEEK_FAIL,
-    XFER_WRITE_FAIL,
-    XFER_RECV_FAIL
-} xfer_result;
 
 extern ftp_config   g_cfg;
 extern int          g_log;
@@ -252,6 +287,9 @@ extern const char success214[];
 #define error501       "501 Syntax error in parameters or arguments.\r\n"
 #define error502       "502 Command not implemented.\r\n"
 #define error503       "503 Invalid sequence of commands (AUTH TLS required prior to authentication).\r\n"
+#define error503_user  "503 Login with USER first.\r\n"
+#define error421_idle  "421 Timeout. Closing control connection.\r\n"
+#define error421_auth  "421 Too many failed login attempts.\r\n"
 #define error504       "504 Command not implemented for that parameter.\r\n"
 #define error530       "530 Please login with USER and PASS.\r\n"
 #define error530_b     "530 This account is disabled.\r\n"
@@ -266,5 +304,6 @@ extern const char success214[];
 #define interm350_ren  "350 File exists. Ready to rename.\r\n"
 
 #define error451_max   "451 MAXIMUM ALLOWED USERS CONNECTED.\r\n"
+#define error451_ip    "451 TOO MANY CONNECTIONS FROM YOUR ADDRESS.\r\n"
 
 #endif /* FTPSERV_H_ */

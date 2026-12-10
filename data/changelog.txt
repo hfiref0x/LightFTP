@@ -1,3 +1,27 @@
+Unreleased
+==========
+
+CHANGED
+-------
+- Concurrency model. Thread-per-connection is replaced by a single epoll event loop with non-blocking sockets and a per-session state machine. Data transfers, TLS handshakes and timeouts are driven by the loop. RETR over a plain data connection uses sendfile().
+- PBKDF2 password verification runs on two helper threads, results return to the loop through a pipe.
+- Pipelined and split commands are now handled.
+- A failed TLS handshake after AUTH now drops the connection instead of continuing in plaintext.
+- PASS without a preceding USER returns 503. A new login resets current directory, pending rename and REST offset.
+- SITE CHMOD accepts only modes up to 0777 (setuid, setgid and sticky bits are rejected).
+- STOR by users without admin rights opens the file with O_EXCL, closing the check-then-open race.
+- Listings skip entries with control characters in the name or that disappear during listing.
+- Foreign connections to a PASV port are dropped and the server keeps waiting for the client.
+- PASV sockets use SO_REUSEADDR, so ports in TIME_WAIT can be reused.
+- Login failures are delayed by one second and the connection is closed after five.
+- Plain text passwords are compared in constant time.
+- SIGPIPE is ignored. The key file password is wiped from memory after TLS initialization.
+
+ADDED
+-----
+- idle_timeout and maxusersperip options in fftp.conf.
+- Timeouts for TLS handshake, data connection setup and stalled data transfers.
+
 LightFTP changelog: v2.3.1 → master (e7daa84, 2026-10-19)
 =========================================================
 

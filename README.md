@@ -39,6 +39,16 @@ Default: 21
 Maximum number of connections to the server that can be established simultaneously.
 Default: 1
 
+      maxusersperip
+
+Maximum number of simultaneous connections from a single IP address. 0 disables the limit.
+Default: 0
+
+      idle_timeout
+
+Seconds of inactivity after which a logged in control connection is closed. 0 disables the timeout. Connections that did not log in are closed after 120 seconds.
+Default: 300
+
       interface
 
 Interface IP to bind to. Use 0.0.0.0 to listen on any available interface.
@@ -121,6 +131,7 @@ Example of configuration file can be found in the `src` directory as `fftp.conf`
 # Build 
 
 * LightFTP comes with full source code, written in C.
+* The server uses a single-threaded epoll event loop (Linux). Password verification runs on two helper threads.
 * In order to build from source in Windows, you need a Cygwin environment (https://www.cygwin.com/) with GNU make, gnutls, and pthreads packages installed. Also, make sure the Cygwin bin folder is set in the system-wide PATH variable (e.g. `PATH=SomeOfYourOtherValues;C:\Cygwin\bin;C:\Cygwin\usr\bin`). To build the executable, run the `make` command in the `Release` directory.
 * In order to build from source in Linux, you need the GCC C compiler. Run the `make` command in the `Release` directory. LightFTP uses GnuTLS, make sure you have headers (`libgnutls-dev` or `gnutls-dev`) installed.
 * For debug builds with AddressSanitizer, run `make` in the `Debug` directory. ASAN helps detect memory errors and undefined behavior during development.

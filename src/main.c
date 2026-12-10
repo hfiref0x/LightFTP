@@ -284,6 +284,26 @@ int main(int argc, char* argv[])
 			}
 		}
 
+		g_cfg.max_users_per_ip = 0;
+		if (config_parse(cfg, CONFIG_SECTION_NAME, "maxusersperip", textbuf, bufsize))
+		{
+			if (!parse_uint64_value(textbuf, 0, MAX_FTP_USERS, &g_cfg.max_users_per_ip))
+			{
+				printf("Error: Invalid maxusersperip value: %s\r\n", textbuf);
+				break;
+			}
+		}
+
+		g_cfg.idle_timeout = FTP_DEFAULT_IDLE_TIMEOUT;
+		if (config_parse(cfg, CONFIG_SECTION_NAME, "idle_timeout", textbuf, bufsize))
+		{
+			if (!parse_uint64_value(textbuf, 0, 86400, &g_cfg.idle_timeout))
+			{
+				printf("Error: Invalid idle_timeout value: %s\r\n", textbuf);
+				break;
+			}
+		}
+
 		g_cfg.enable_keepalive = 0;
 		if (config_parse(cfg, CONFIG_SECTION_NAME, "keepalive", textbuf, bufsize))
 		{
@@ -362,6 +382,8 @@ int main(int argc, char* argv[])
             break;
         }
 
+        memset(KEYFILE_PASS, 0, sizeof(KEYFILE_PASS));
+
         printf("\r\n    [ LightFTP server v%s ]\r\n\r\n", FTP_VERSION);
         printf("Log file        : %s\r\n", textbuf);
 
@@ -383,6 +405,8 @@ int main(int argc, char* argv[])
 
         printf("Port            : %u\r\n", g_cfg.port);
         printf("Max users       : %" PRIu64 "\r\n", g_cfg.max_users);
+        printf("Max users per IP: %" PRIu64 "\r\n", g_cfg.max_users_per_ip);
+        printf("Idle timeout    : %" PRIu64 "\r\n", g_cfg.idle_timeout);
         printf("PASV port range : %u..%u\r\n", g_cfg.pasv_port_base, g_cfg.pasv_port_max);
 
         printf("\r\n Use with -p to generate encrypted password\r\n");
