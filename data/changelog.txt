@@ -1,3 +1,33 @@
+Unreleased
+==========
+
+ADDED
+-----
+- maxusersperip and idle_timeout options in fftp.conf. Login deadline of 120 seconds for unauthenticated clients.
+
+CHANGED
+-------
+- PASS without a preceding USER returns 503. A successful login resets the working directory, pending RNFR and REST state.
+- Failed logins are delayed by one second, the connection is closed after 5 failures.
+- CHMOD accepts only permission bits 0..0777, setuid, setgid and sticky bits are rejected.
+- STOR for users without full access creates the file with O_EXCL, closing an overwrite race.
+- Passive data connections from addresses other than the control connection peer are ignored instead of aborting the transfer.
+- REST applies to the next transfer command only.
+- A TLS handshake failure on AUTH closes the connection instead of continuing in plaintext.
+- Listings skip entries with control characters in names and entries that disappear during listing.
+
+FIXED
+-----
+- Stack use-after-free if a worker thread outlived its session. The session context is now heap allocated.
+- accept() busy loop when file descriptors are exhausted. Client is rejected with 451.
+- SIGPIPE terminating the server when a peer resets a connection.
+- RETR on a FIFO or device blocking a worker thread. Only regular files are sent.
+- Plaintext password comparison is constant time.
+- Memory leak and malformed lines in LIST and MLSD when lstat fails.
+- PWD does not double embedded quotes.
+- SO_REUSEADDR is set on passive sockets before bind. TLS shutdown no longer blocks waiting for the peer.
+- Log file is opened with O_APPEND. The key password is wiped right after TLS initialization.
+
 LightFTP changelog: v2.3.1 → master (e7daa84, 2026-10-19)
 =========================================================
 

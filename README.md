@@ -39,6 +39,16 @@ Default: 21
 Maximum number of connections to the server that can be established simultaneously.
 Default: 1
 
+      maxusersperip
+
+Maximum number of simultaneous connections from a single IPv4 address. 0 disables the limit.
+Default: 0
+
+      idle_timeout
+
+Seconds a logged in client may stay idle on the control connection (running transfers keep it alive). 0 disables the limit. Clients that did not log in are disconnected after 120 seconds.
+Default: 300
+
       interface
 
 Interface IP to bind to. Use 0.0.0.0 to listen on any available interface.

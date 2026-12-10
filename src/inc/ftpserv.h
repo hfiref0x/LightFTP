@@ -26,6 +26,7 @@
 #include <errno.h>
 #include <time.h>
 #include <poll.h>
+#include <signal.h>
 #include <inttypes.h>
 #include <limits.h>
 #include <stdint.h>
@@ -65,6 +66,8 @@ typedef struct {
     char*           config_file;
     uint64_t        max_users;
     uint64_t        enable_keepalive;
+    uint64_t        max_users_per_ip;
+    uint64_t        idle_timeout;
     int             file_open_flags;
     in_port_t       port;
     in_port_t       pasv_port_base;
@@ -97,6 +100,14 @@ typedef struct {
 #define FTP_ACCESS_FULL             3
 
 #define TRANSMIT_BUFFER_SIZE    65536
+
+#define FTP_DEFAULT_IDLE_TIMEOUT    300
+#define FTP_LOGIN_TIMEOUT           120
+#define FTP_DATA_CONNECT_TIMEOUT    60
+#define FTP_CONTROL_RCV_TIMEOUT     30
+#define FTP_LOGIN_FAIL_DELAY_US     1000000
+#define FTP_LOGIN_MAX_FAILURES      5
+#define FTP_PASV_FOREIGN_LIMIT      32
 
 typedef struct {
     uint64_t    data_rx;
@@ -140,6 +151,8 @@ typedef struct {
     unsigned int        session_id;
     int                 data_protection_level;
     off_t               rest_point;
+    int                 login_failures;
+    int64_t             cmd_deadline_ms;
     uint64_t            block_size; // reserved for future use
     char                current_dir[PATH_MAX];
     char                user_name[PATH_MAX];
@@ -159,6 +172,7 @@ typedef struct {
     pftp_context  context;
     char          th_file_name[2*PATH_MAX];
     int           fn_type;
+    off_t         rest_point;
 } thcontext, *pthcontext;
 
 typedef ssize_t (*ftproutine) (pftp_context context, const char* params);
@@ -266,5 +280,9 @@ extern const char success214[];
 #define interm350_ren  "350 File exists. Ready to rename.\r\n"
 
 #define error451_max   "451 MAXIMUM ALLOWED USERS CONNECTED.\r\n"
+#define error451_ip    "451 TOO MANY CONNECTIONS FROM YOUR ADDRESS.\r\n"
+#define error421_idle  "421 Idle timeout, closing control connection.\r\n"
+#define error421_auth  "421 Too many failed logins, closing control connection.\r\n"
+#define error503_user  "503 Login with USER first.\r\n"
 
 #endif /* FTPSERV_H_ */
