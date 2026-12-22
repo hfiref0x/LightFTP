@@ -2028,6 +2028,9 @@ ssize_t ftpAUTH(pftp_context context, const char *params)
 
         if (context->tls_session != NULL)
         {
+            /* RFC 4217 section 4 */
+            context->ctrl_pending_len = 0;
+            
             if (ctrl_pipe_open(context))
                 ftp_atomic_store(&context->ctrl_handoff, 1);
             else
