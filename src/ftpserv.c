@@ -3,7 +3,7 @@
  *
  *  Created on: Aug 20, 2016
  *
- *  Modified on: Nov 13, 2026
+ *  Modified on: Dec 21, 2026
  *
  *      Author: lightftp
  */
@@ -29,22 +29,22 @@ static const ftproutine_entry ftpprocs[] = {
 
 void *mlsd_thread(pthcontext tctx);
 void *list_thread(pthcontext tctx);
-ssize_t list_sub (char *dirname, SOCKET s, gnutls_session_t session, struct dirent *entry);
-ssize_t mlsd_sub (char *dirname, SOCKET s, gnutls_session_t session, struct dirent *entry);
+ssize_t list_sub(char *dirname, SOCKET s, gnutls_session_t session, struct dirent *entry);
+ssize_t mlsd_sub(char *dirname, SOCKET s, gnutls_session_t session, struct dirent *entry);
 void *append_thread(pthcontext tctx);
 void *stor_thread(pthcontext tctx);
 void *retr_thread(pthcontext tctx);
 
-#define WORKER_CLEANUP_TIMEOUT_NS   500000000
-#define WORKER_CANCEL_TIMEOUT_NS    3000000000LL
-#define WORKER_POLL_NS              2000000
+#define WORKER_CLEANUP_TIMEOUT_NS 500000000
+#define WORKER_CANCEL_TIMEOUT_NS 3000000000LL
+#define WORKER_POLL_NS 2000000
 
-#define ftp_atomic_load(p)          __atomic_load_n((p), __ATOMIC_SEQ_CST)
-#define ftp_atomic_store(p, v)      __atomic_store_n((p), (v), __ATOMIC_SEQ_CST)
+#define ftp_atomic_load(p) __atomic_load_n((p), __ATOMIC_SEQ_CST)
+#define ftp_atomic_store(p, v) __atomic_store_n((p), (v), __ATOMIC_SEQ_CST)
 
-#define KEEPALIVE_IDLE_SEC          16
-#define KEEPALIVE_INTERVAL_SEC      16
-#define KEEPALIVE_PROBE_COUNT       8
+#define KEEPALIVE_IDLE_SEC 16
+#define KEEPALIVE_INTERVAL_SEC 16
+#define KEEPALIVE_PROBE_COUNT 8
 
 uint64_t g_threads = 0;
 unsigned int g_newid = 0;
@@ -54,10 +54,10 @@ unsigned long long int g_client_sockets_created = 0, g_client_sockets_closed = 0
  * Data socket and file descriptor ownership:
  * descriptors are closed by the worker thread only (normal exit or cancel
  * handler), the control thread merely calls shutdown() to wake the worker.
-*/
+ */
 static SOCKET data_socket_swap(pftp_context context, SOCKET s)
 {
-    SOCKET  old;
+    SOCKET old;
 
     pthread_mutex_lock(&context->data_lock);
     old = context->data_socket;
@@ -68,7 +68,7 @@ static SOCKET data_socket_swap(pftp_context context, SOCKET s)
 
 static void data_socket_close(pftp_context context)
 {
-    SOCKET  s = data_socket_swap(context, INVALID_SOCKET);
+    SOCKET s = data_socket_swap(context, INVALID_SOCKET);
 
     if (s != INVALID_SOCKET)
         close(s);
@@ -92,7 +92,7 @@ static void file_fd_close(pftp_context context)
 
 static int reserve_client_slot(void)
 {
-    uint64_t    current;
+    uint64_t current;
 
     do {
         current = __sync_fetch_and_add(&g_threads, 0);
@@ -124,14 +124,14 @@ static const ftproutine_entry *ftpcmd_lookup(const char *cmd, size_t cmdlen)
     key.name = cmdbuf;
     key.proc = NULL;
 
-    return (const ftproutine_entry *)bsearch(&key, ftpprocs, 
-        sizeof(ftpprocs) / sizeof(ftpprocs[0]), sizeof(ftpprocs[0]), ftpcmd_compare);
+    return (const ftproutine_entry *)bsearch(&key, ftpprocs,
+                                             sizeof(ftpprocs) / sizeof(ftpprocs[0]), sizeof(ftpprocs[0]), ftpcmd_compare);
 }
 
 /*
  * Worker exit path, shared by normal completion and pthread_cancel.
  * Releasing busy is the very last access to context.
-*/
+ */
 static void cleanup_handler(void *arg)
 {
     pthcontext tctx = (pthcontext)arg;
@@ -158,10 +158,10 @@ void ftp_shutdown_tls_session(gnutls_session_t session)
 
 static int ftp_data_tls_session_matches_control(gnutls_session_t control_session, gnutls_session_t data_session)
 {
-    unsigned char   control_id[GNUTLS_MAX_SESSION_ID];
-    unsigned char   data_id[GNUTLS_MAX_SESSION_ID];
-    size_t          control_id_size;
-    size_t          data_id_size;
+    unsigned char control_id[GNUTLS_MAX_SESSION_ID];
+    unsigned char data_id[GNUTLS_MAX_SESSION_ID];
+    size_t control_id_size;
+    size_t data_id_size;
 
     if (gnutls_session_is_resumed(data_session) == 0)
         return 0;
@@ -192,7 +192,8 @@ int ftp_init_tls_session(gnutls_session_t *session, SOCKET s, int send_status, g
         return 0;
 
     if (gnutls_priority_set(nsession, priority_cache) < 0 ||
-        gnutls_credentials_set(nsession, GNUTLS_CRD_CERTIFICATE, x509_cred) < 0) {
+        gnutls_credentials_set(nsession, GNUTLS_CRD_CERTIFICATE, x509_cred) < 0)
+    {
         gnutls_deinit(nsession);
 
         if (send_status)
@@ -237,8 +238,8 @@ int ftp_init_tls_session(gnutls_session_t *session, SOCKET s, int send_status, g
  */
 static int ftp_resolve_path(pftp_context context, const char *params, size_t result_size, char *result)
 {
-    if (!ftp_effective_path(context->root_dir, context->current_dir, 
-        params, result_size, result))
+    if (!ftp_effective_path(context->root_dir, context->current_dir,
+                            params, result_size, result))
     {
         return 0;
     }
@@ -260,17 +261,17 @@ static int data_connection_ready(pftp_context context)
 
 void create_datasocket(pftp_context context)
 {
-    SOCKET              client_socket = INVALID_SOCKET, listen_socket;
-    struct sockaddr_in  laddr;
-    socklen_t           asz;
+    SOCKET client_socket = INVALID_SOCKET, listen_socket;
+    struct sockaddr_in laddr;
+    socklen_t asz;
 
     memset(&laddr, 0, sizeof(laddr));
 
-    switch ( context->mode ) {
+    switch (context->mode) {
     case MODE_NORMAL:
         client_socket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
         data_socket_swap(context, client_socket);
-        if ( client_socket == INVALID_SOCKET )
+        if (client_socket == INVALID_SOCKET)
             return;
 
         laddr.sin_family = AF_INET;
@@ -293,7 +294,7 @@ void create_datasocket(pftp_context context)
             return;
 
         /* Prevent cross-session data hijack */
-        if ( laddr.sin_addr.s_addr != context->client_ipv4) {
+        if (laddr.sin_addr.s_addr != context->client_ipv4) {
             close(client_socket);
             return;
         }
@@ -312,7 +313,7 @@ void create_datasocket(pftp_context context)
 
 ssize_t sendstring(pftp_context context, const char *Buffer)
 {
-    size_t	l = strlen(Buffer);
+    size_t l = strlen(Buffer);
 
     if (context->tls_session == NULL)
         return (send(context->control_socket, Buffer, l, MSG_NOSIGNAL) >= 0);
@@ -322,7 +323,7 @@ ssize_t sendstring(pftp_context context, const char *Buffer)
 
 ssize_t sendstring_auto(SOCKET s, gnutls_session_t session, const char *Buffer)
 {
-    size_t	l = strlen(Buffer);
+    size_t l = strlen(Buffer);
 
     if (session == NULL)
         return (send(s, Buffer, l, MSG_NOSIGNAL) >= 0);
@@ -349,19 +350,19 @@ ssize_t recv_auto(int __fd, gnutls_session_t session, void *__buf, size_t __n)
 ssize_t writeconsolestr(const char *Buffer)
 {
     __attribute__((__unused__)) ssize_t un;
-    size_t  l = strlen(Buffer);
+    size_t l = strlen(Buffer);
 
-    if ( g_log != -1 )
-    	un = write(g_log, Buffer, l);
+    if (g_log != -1)
+        un = write(g_log, Buffer, l);
 
     return write(STDOUT_FILENO, Buffer, l);
 }
 
 ssize_t writelogentry(pftp_context context, const char *logtext1, const char *logtext2)
 {
-    char		text[2*PATH_MAX];
-    time_t		itm = time(NULL);
-    struct tm	ltm;
+    char text[2 * PATH_MAX];
+    time_t itm = time(NULL);
+    struct tm ltm;
 
     if (logtext1 == NULL)
         logtext1 = "(empty)";
@@ -373,15 +374,15 @@ ssize_t writelogentry(pftp_context context, const char *logtext1, const char *lo
     if (context == NULL)
     {
         snprintf(text, sizeof(text), "%02u-%02u-%u %02u:%02u:%02u : %s%s\r\n",
-                ltm.tm_mday, ltm.tm_mon+1, ltm.tm_year+1900,
-                ltm.tm_hour, ltm.tm_min, ltm.tm_sec, logtext1, logtext2);
+                 ltm.tm_mday, ltm.tm_mon + 1, ltm.tm_year + 1900,
+                 ltm.tm_hour, ltm.tm_min, ltm.tm_sec, logtext1, logtext2);
     }
     else
     {
         snprintf(text, sizeof(text), "%02u-%02u-%u %02u:%02u:%02u S-id=%u : %s%s\r\n",
-                ltm.tm_mday, ltm.tm_mon+1, ltm.tm_year+1900,
-                ltm.tm_hour, ltm.tm_min, ltm.tm_sec,
-                context->session_id, logtext1, logtext2);
+                 ltm.tm_mday, ltm.tm_mon + 1, ltm.tm_year + 1900,
+                 ltm.tm_hour, ltm.tm_min, ltm.tm_sec,
+                 context->session_id, logtext1, logtext2);
     }
 
     return writeconsolestr(text);
@@ -396,7 +397,7 @@ static int worker_thread_wait(pftp_context context, long long timeout_ns);
  * It leaves the final reply in worker_reply and wakes the control thread via
  * wake_pipe; the control thread is the only one that sends it.
  * No locks are involved: the worker never waits for the control thread.
-*/
+ */
 static void ctrl_pipe_close(pftp_context context)
 {
     int c;
@@ -460,7 +461,7 @@ static void worker_reply_flush(pftp_context context)
          * The worker is in its last steps. Do not show the reply before it has
          * released its slot, or the next command of the client may find the
          * finished transfer still running. The worker never waits for us.
-        */
+         */
         worker_thread_wait(context, WORKER_CLEANUP_TIMEOUT_NS);
         sendstring(context, text);
     }
@@ -487,7 +488,7 @@ static void worker_reply(pftp_context context, const char *text)
 static int worker_thread_wait(pftp_context context, long long timeout_ns)
 {
     struct timespec poll = {0};
-    long long       waited;
+    long long waited;
 
     poll.tv_nsec = WORKER_POLL_NS;
 
@@ -504,7 +505,7 @@ static int worker_thread_wait(pftp_context context, long long timeout_ns)
 
 void worker_thread_cleanup(pftp_context context)
 {
-    pthread_t   tid;
+    pthread_t tid;
 
     if (ftp_atomic_load(&context->worker_thread_valid) != 0) {
         /* worker already finished, its reply may be waiting */
@@ -539,14 +540,14 @@ void worker_thread_cleanup(pftp_context context)
 
 void worker_thread_start(pftp_context context, pstartroutine fn)
 {
-    pthread_t       tid;
-    pthcontext      tctx;
-    int             rv;
+    pthread_t tid;
+    pthcontext tctx;
+    int rv;
 
     if (__sync_val_compare_and_swap(&context->busy, 0, 1) != 0)
     {
-         sendstring(context, error450);
-         return;
+        sendstring(context, error450);
+        return;
     }
 
     /* previous worker is gone, make sure its reply is not overwritten */
@@ -560,8 +561,8 @@ void worker_thread_start(pftp_context context, pstartroutine fn)
 
     /* mark worker as valid before it starts, it resets this on exit */
     ftp_atomic_store(&context->worker_thread_valid, 0);
-    rv = pthread_create(&tid, NULL, (void * (*)(void *))fn, tctx);
-    if ( rv == 0 )
+    rv = pthread_create(&tid, NULL, (void *(*)(void *))fn, tctx);
+    if (rv == 0)
         context->worker_thread_id = tid;
     else
     {
@@ -577,17 +578,17 @@ ssize_t ftpUSER(pftp_context context, const char *params)
     char text[PATH_MAX];
     const char *cp;
 
-    if ( params == NULL )
+    if (params == NULL)
         return sendstring(context, error501);
 
-    /* 
+    /*
         Defence-in-depth
         Validate that no control character (including DEL) exists in the username
-        before echoing it into the response   
+        before echoing it into the response
     */
     for (cp = params; *cp != 0; ++cp)
     {
-        if ( ((unsigned char)*cp < 0x20) || ((unsigned char)*cp == 0x7f) )
+        if (((unsigned char)*cp < 0x20) || ((unsigned char)*cp == 0x7f))
             return sendstring(context, error501);
     }
 
@@ -625,9 +626,9 @@ ssize_t ftpNOOP(pftp_context context, const char *params)
 ssize_t ftpPWD(pftp_context context, const char *params)
 {
     __attribute__((__unused__)) const char *un = params;
-    char text[2*PATH_MAX];
+    char text[2 * PATH_MAX];
 
-    if ( context->access == FTP_ACCESS_NOT_LOGGED_IN )
+    if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
 
     snprintf(text, sizeof(text), "257 \"%s\" is a current directory.\r\n", context->current_dir);
@@ -636,7 +637,7 @@ ssize_t ftpPWD(pftp_context context, const char *params)
 
 ssize_t ftpTYPE(pftp_context context, const char *params)
 {
-    if ( context->access == FTP_ACCESS_NOT_LOGGED_IN )
+    if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
 
     if (params == NULL)
@@ -668,15 +669,18 @@ ssize_t ftpTYPE(pftp_context context, const char *params)
 
 ssize_t ftpPORT(pftp_context context, const char *params)
 {
-    int			    c;
-    in_addr_t       data_ipv4 = 0;
-    uint16_t        data_port = 0;
-    uint8_t         b_data_ipv4[4] = {0}, b_data_port[2] = {0};
-    char		    *p = (char *)params;
-    unsigned long   value;
+    int c;
+    in_addr_t data_ipv4 = 0;
+    uint16_t data_port = 0;
+    uint8_t b_data_ipv4[4] = {0}, b_data_port[2] = {0};
+    char *p = (char *)params;
+    unsigned long value;
+
+    if (context->epsv_all != 0)
+        return sendstring(context, error501_epsvall);
 
     /* data connection parameters belong to a running worker, do not touch them */
-    if ( ftp_atomic_load(&context->worker_thread_valid) == 0 )
+    if (ftp_atomic_load(&context->worker_thread_valid) == 0)
         return sendstring(context, error550_t);
 
     context->data_ipv4 = 0;
@@ -685,10 +689,10 @@ ssize_t ftpPORT(pftp_context context, const char *params)
     /* drop passive mode listening socket left from PASV/EPSV */
     data_socket_close(context);
 
-    if ( context->access == FTP_ACCESS_NOT_LOGGED_IN )
+    if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
 
-    if ( params == NULL )
+    if (params == NULL)
         return sendstring(context, error501);
 
     for (c = 0; c < 4; ++c) {
@@ -701,12 +705,12 @@ ssize_t ftpPORT(pftp_context context, const char *params)
         if (value > 255)
             return sendstring(context, error501);
 
-        b_data_ipv4[c] = (uint8_t)value;           
-        while ( (*p >= '0') && (*p <= '9') )
+        b_data_ipv4[c] = (uint8_t)value;
+        while ((*p >= '0') && (*p <= '9'))
             ++p;
         if (c < 3) {
             /* Explicitly require comma as the delimiter */
-            if ( *p != ',' )
+            if (*p != ',')
                 return sendstring(context, error501);
             ++p;
         }
@@ -716,7 +720,8 @@ ssize_t ftpPORT(pftp_context context, const char *params)
         return sendstring(context, error501);
     ++p;
 
-    for (c = 0; c < 2; ++c) {
+    for (c = 0; c < 2; ++c)
+    {
         /* Enforce each field starts with digit */
         if (!(*p >= '0' && *p <= '9'))
             return sendstring(context, error501);
@@ -727,11 +732,11 @@ ssize_t ftpPORT(pftp_context context, const char *params)
             return sendstring(context, error501);
 
         b_data_port[c] = (uint8_t)value;
-        while ( (*p >= '0') && (*p <= '9') )
+        while ((*p >= '0') && (*p <= '9'))
             ++p;
         if (c == 0) {
             /* Explicitly require comma as the delimiter */
-            if ( *p != ',' )
+            if (*p != ',')
                 return sendstring(context, error501);
             ++p;
         }
@@ -743,9 +748,9 @@ ssize_t ftpPORT(pftp_context context, const char *params)
     memcpy(&data_ipv4, b_data_ipv4, sizeof(b_data_ipv4));
     memcpy(&data_port, b_data_port, sizeof(b_data_port));
 
-    if ( data_ipv4 != context->client_ipv4 )
+    if (data_ipv4 != context->client_ipv4)
         return sendstring(context, error501);
-    if ( data_port == 0 )
+    if (data_port == 0)
         return sendstring(context, error501);
 
     context->data_ipv4 = data_ipv4;
@@ -780,26 +785,26 @@ filemode.c -- make a string describing file modes
    '?' some other file type  */
 
 static char
-ftypelet (mode_t bits)
+ftypelet(mode_t bits)
 {
     /* These are the most common, so test for them first.  */
-    if (S_ISREG (bits))
+    if (S_ISREG(bits))
         return '-';
-    if (S_ISDIR (bits))
+    if (S_ISDIR(bits))
         return 'd';
 
     /* Other letters standardized by POSIX 1003.1-2004.  */
-    if (S_ISBLK (bits))
+    if (S_ISBLK(bits))
         return 'b';
-    if (S_ISCHR (bits))
+    if (S_ISCHR(bits))
         return 'c';
-    if (S_ISLNK (bits))
+    if (S_ISLNK(bits))
         return 'l';
-    if (S_ISFIFO (bits))
+    if (S_ISFIFO(bits))
         return 'p';
 
     /* Other file types (though not letters) standardized by POSIX.  */
-    if (S_ISSOCK (bits))
+    if (S_ISSOCK(bits))
         return 's';
 
     return '?';
@@ -807,40 +812,39 @@ ftypelet (mode_t bits)
 
 /* Like filemodestring, but rely only on MODE.  */
 
-void
-strmode (mode_t mode, char *str)
+void strmode(mode_t mode, char *str)
 {
-    str[0] = ftypelet (mode);
+    str[0] = ftypelet(mode);
     str[1] = mode & S_IRUSR ? 'r' : '-';
     str[2] = mode & S_IWUSR ? 'w' : '-';
     str[3] = (mode & S_ISUID
-            ? (mode & S_IXUSR ? 's' : 'S')
-                    : (mode & S_IXUSR ? 'x' : '-'));
+                  ? (mode & S_IXUSR ? 's' : 'S')
+                  : (mode & S_IXUSR ? 'x' : '-'));
     str[4] = mode & S_IRGRP ? 'r' : '-';
     str[5] = mode & S_IWGRP ? 'w' : '-';
     str[6] = (mode & S_ISGID
-            ? (mode & S_IXGRP ? 's' : 'S')
-                    : (mode & S_IXGRP ? 'x' : '-'));
+                  ? (mode & S_IXGRP ? 's' : 'S')
+                  : (mode & S_IXGRP ? 'x' : '-'));
     str[7] = mode & S_IROTH ? 'r' : '-';
     str[8] = mode & S_IWOTH ? 'w' : '-';
     str[9] = (mode & S_ISVTX
-            ? (mode & S_IXOTH ? 't' : 'T')
-                    : (mode & S_IXOTH ? 'x' : '-'));
+                  ? (mode & S_IXOTH ? 't' : 'T')
+                  : (mode & S_IXOTH ? 'x' : '-'));
     str[10] = ' ';
     str[11] = '\0';
 }
 
 /*
-	END  filemode.c
+    END  filemode.c
 */
 
-ssize_t list_sub (char *dirname, SOCKET s, gnutls_session_t session, struct dirent *entry)
+ssize_t list_sub(char *dirname, SOCKET s, gnutls_session_t session, struct dirent *entry)
 {
-    char			text[2*PATH_MAX], sacl[12];
-    struct stat		filestats;
-    struct tm		ftm_fields;
-    time_t			deltatime;
-    int             result;
+    char text[2 * PATH_MAX], sacl[12];
+    struct stat filestats;
+    struct tm ftm_fields;
+    time_t deltatime;
+    int result;
 
     if (strcmp(entry->d_name, ".") == 0)
         return 1;
@@ -851,37 +855,37 @@ ssize_t list_sub (char *dirname, SOCKET s, gnutls_session_t session, struct dire
     result = lstat(text, &filestats);
     memset(text, 0, sizeof(text));
 
-    if ( result == 0 )
+    if (result == 0)
     {
         strmode(filestats.st_mode, sacl);
 
         localtime_r(&filestats.st_mtime, &ftm_fields);
         deltatime = time(NULL) - filestats.st_mtime;
 
-        if (deltatime <= 180*24*60*60) {
+        if (deltatime <= 180 * 24 * 60 * 60)
+        {
             snprintf(text, sizeof(text), "%s %lu %lu %lu %llu %s %02u %02u:%02u %s\r\n",
-                    sacl, filestats.st_nlink,
-                    (unsigned long int)filestats.st_uid,
-                    (unsigned long int)filestats.st_gid,
-                    (unsigned long long int)filestats.st_size,
-                    shortmonths[(ftm_fields.tm_mon)], ftm_fields.tm_mday,
-                    ftm_fields.tm_hour, ftm_fields.tm_min, entry->d_name);
+                     sacl, (unsigned long)filestats.st_nlink,
+                     (unsigned long int)filestats.st_uid,
+                     (unsigned long int)filestats.st_gid,
+                     (unsigned long long int)filestats.st_size,
+                     shortmonths[(ftm_fields.tm_mon)], (unsigned)ftm_fields.tm_mday,
+                     (unsigned)ftm_fields.tm_hour, (unsigned)ftm_fields.tm_min, entry->d_name);
         }
         else
         {
             snprintf(text, sizeof(text), "%s %lu %lu %lu %llu %s %02u %02u %s\r\n",
-                    sacl, filestats.st_nlink,
-                    (unsigned long int)filestats.st_uid,
-                    (unsigned long int)filestats.st_gid,
-                    (unsigned long long int)filestats.st_size,
-                    shortmonths[(ftm_fields.tm_mon)], ftm_fields.tm_mday,
-                    ftm_fields.tm_year + 1900, entry->d_name);
+                     sacl, (unsigned long)filestats.st_nlink,
+                     (unsigned long int)filestats.st_uid,
+                     (unsigned long int)filestats.st_gid,
+                     (unsigned long long int)filestats.st_size,
+                     shortmonths[(ftm_fields.tm_mon)], (unsigned)ftm_fields.tm_mday,
+                     (unsigned)(ftm_fields.tm_year + 1900), entry->d_name);
         }
-
     }
     else
     {
-    	snprintf(text, sizeof(text), "%s", entry->d_name);
+        snprintf(text, sizeof(text), "%s", entry->d_name);
     }
 
     return sendstring_auto(s, session, text);
@@ -889,12 +893,12 @@ ssize_t list_sub (char *dirname, SOCKET s, gnutls_session_t session, struct dire
 
 void *list_thread(pthcontext tctx)
 {
-    gnutls_session_t    TLS_datasession;
-    int                 fd;
-    ssize_t             ret;
-    DIR                 *pdir;
-    struct dirent       *entry;
-    pftp_context        context = tctx->context;
+    gnutls_session_t TLS_datasession;
+    int fd;
+    ssize_t ret;
+    DIR *pdir;
+    struct dirent *entry;
+    pftp_context context = tctx->context;
 
     pthread_detach(pthread_self());
     pthread_cleanup_push(cleanup_handler, tctx);
@@ -907,7 +911,7 @@ void *list_thread(pthcontext tctx)
         if (context->data_protection_level != 0)
             if (!ftp_init_tls_session(&TLS_datasession, context->data_socket, 0, context->tls_session))
                 break;
-        
+
         fd = open(tctx->th_file_name, O_DIRECTORY | O_RDONLY | g_cfg.file_open_flags);
         if (fd == -1)
             break;
@@ -923,7 +927,7 @@ void *list_thread(pthcontext tctx)
                 ret = mlsd_sub(tctx->th_file_name, context->data_socket, TLS_datasession, entry);
             else
                 ret = list_sub(tctx->th_file_name, context->data_socket, TLS_datasession, entry);
-            if ( (ret == 0) || (ftp_atomic_load(&context->worker_thread_abort) != 0 ))
+            if ((ret == 0) || (ftp_atomic_load(&context->worker_thread_abort) != 0))
                 break;
         }
         /* fd will be closed automatically */
@@ -953,7 +957,7 @@ void *list_thread(pthcontext tctx)
 
 ssize_t ftpLIST(pftp_context context, const char *params)
 {
-    struct  stat    filestats;
+    struct stat filestats;
 
     if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
@@ -962,21 +966,21 @@ ssize_t ftpLIST(pftp_context context, const char *params)
     if (!data_connection_ready(context))
         return sendstring(context, error425);
 
-    if ( params != NULL )
+    if (params != NULL)
     {
         if ((strcmp(params, "-a") == 0) || (strcmp(params, "-l") == 0))
             params = NULL;
     }
 
-    if (!ftp_resolve_path(context, params, 
-        sizeof(context->file_name), context->file_name))
+    if (!ftp_resolve_path(context, params,
+                          sizeof(context->file_name), context->file_name))
     {
         return sendstring(context, error550);
     }
 
     while (stat(context->file_name, &filestats) == 0)
     {
-        if ( !S_ISDIR(filestats.st_mode) )
+        if (!S_ISDIR(filestats.st_mode))
             break;
 
         sendstring(context, interm150);
@@ -997,10 +1001,10 @@ ssize_t ftpCDUP(pftp_context context, const char *params)
 {
     __attribute__((__unused__)) const char *un = params;
 
-    if ( context->access == FTP_ACCESS_NOT_LOGGED_IN )
+    if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
 
-    if ( strcmp(context->current_dir, "/") == 0 )
+    if (strcmp(context->current_dir, "/") == 0)
         return sendstring(context, success250);
 
     filepath(context->current_dir);
@@ -1011,23 +1015,23 @@ ssize_t ftpCDUP(pftp_context context, const char *params)
 
 ssize_t ftpCWD(pftp_context context, const char *params)
 {
-    struct	stat filestats;
-    char    new_dir[PATH_MAX];
+    struct stat filestats;
+    char new_dir[PATH_MAX];
 
-    if ( context->access == FTP_ACCESS_NOT_LOGGED_IN )
+    if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
 
-    if ( params == NULL )
+    if (params == NULL)
         return sendstring(context, error501);
 
-    if (!ftp_resolve_path(context, params, 
-        sizeof(new_dir), new_dir))
+    if (!ftp_resolve_path(context, params,
+                          sizeof(new_dir), new_dir))
     {
         return sendstring(context, error550);
     }
 
-    if ( stat(new_dir, &filestats) == 0 )
-        if ( S_ISDIR(filestats.st_mode) )
+    if (stat(new_dir, &filestats) == 0)
+        if (S_ISDIR(filestats.st_mode))
         {
             if (!ftp_effective_path("/", context->current_dir, params, sizeof(new_dir), new_dir))
                 return sendstring(context, error550);
@@ -1042,15 +1046,15 @@ ssize_t ftpCWD(pftp_context context, const char *params)
 
 void *retr_thread(pthcontext tctx)
 {
-    int	                sent_ok, file_fd;
-    off_t               offset;
-    ssize_t	            sz, sz_total;
-    size_t              buffer_size;
-    char                *buffer;
-    struct timespec     t;
-    signed long long    lt0, lt1, dtx;
-    gnutls_session_t    TLS_datasession;
-    pftp_context        context = tctx->context;
+    int sent_ok, file_fd;
+    off_t offset;
+    ssize_t sz, sz_total;
+    size_t buffer_size;
+    char *buffer;
+    struct timespec t;
+    signed long long lt0, lt1, dtx;
+    gnutls_session_t TLS_datasession;
+    pftp_context context = tctx->context;
 
     pthread_detach(pthread_self());
     pthread_cleanup_push(cleanup_handler, tctx);
@@ -1061,8 +1065,8 @@ void *retr_thread(pthcontext tctx)
     buffer = NULL;
     TLS_datasession = NULL;
     clock_gettime(CLOCK_MONOTONIC, &t);
-    lt0 = t.tv_sec*1000000000ll + t.tv_nsec;
-    dtx = t.tv_sec+30;
+    lt0 = t.tv_sec * 1000000000ll + t.tv_nsec;
+    dtx = t.tv_sec + 30;
 
     buffer = x_malloc(TRANSMIT_BUFFER_SIZE);
     while (buffer != NULL)
@@ -1093,7 +1097,7 @@ void *retr_thread(pthcontext tctx)
             break;
 
         sent_ok = 1;
-        while ( ftp_atomic_load(&context->worker_thread_abort) == 0 ) {
+        while (ftp_atomic_load(&context->worker_thread_abort) == 0) {
             sz = read(file_fd, buffer, buffer_size);
             if (sz == 0)
                 break;
@@ -1118,14 +1122,14 @@ void *retr_thread(pthcontext tctx)
         /* calculating performance */
 
         clock_gettime(CLOCK_MONOTONIC, &t);
-        lt1 = t.tv_sec*1000000000ll + t.tv_nsec;
+        lt1 = t.tv_sec * 1000000000ll + t.tv_nsec;
         dtx = lt1 - lt0;
 
         context->stats.data_tx += (size_t)sz_total;
         ++context->stats.files_tx;
 
         snprintf(buffer, buffer_size, " RETR complete. %zd bytes (%f MBytes) total sent in %f seconds (%f MBytes/s)",
-                sz_total, sz_total/1048576.0f, dtx/1000000000.0f, (1000000000.0f*sz_total)/dtx/1048576.0f);
+                 sz_total, sz_total / 1048576.0f, dtx / 1000000000.0f, (1000000000.0f * sz_total) / dtx / 1048576.0f);
 
         writelogentry(context, buffer, "");
 
@@ -1143,8 +1147,8 @@ void *retr_thread(pthcontext tctx)
 
     if (context->data_socket == INVALID_SOCKET) {
         worker_reply(context, error451);
-    }
-    else {
+    } else
+    {
         if ((ftp_atomic_load(&context->worker_thread_abort) == 0) && (sent_ok != 0))
             worker_reply(context, success226);
         else
@@ -1159,7 +1163,7 @@ void *retr_thread(pthcontext tctx)
 
 ssize_t ftpRETR(pftp_context context, const char *params)
 {
-    struct	stat    filestats;
+    struct stat filestats;
 
     if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
@@ -1168,18 +1172,18 @@ ssize_t ftpRETR(pftp_context context, const char *params)
     if (!data_connection_ready(context))
         return sendstring(context, error425);
 
-    if ( params == NULL )
+    if (params == NULL)
         return sendstring(context, error501);
 
-    if (!ftp_resolve_path(context, params, 
-        sizeof(context->file_name), context->file_name))
+    if (!ftp_resolve_path(context, params,
+                          sizeof(context->file_name), context->file_name))
     {
         return sendstring(context, error550);
     }
 
     while (stat(context->file_name, &filestats) == 0)
     {
-        if ( !S_ISREG(filestats.st_mode) )
+        if (!S_ISREG(filestats.st_mode))
             break;
 
         sendstring(context, interm150);
@@ -1195,7 +1199,7 @@ ssize_t ftpABOR(pftp_context context, const char *params)
 {
     __attribute__((__unused__)) const char *un = params;
 
-    if ( context->access == FTP_ACCESS_NOT_LOGGED_IN )
+    if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
 
     writelogentry(context, " ABOR command", NULL);
@@ -1205,20 +1209,20 @@ ssize_t ftpABOR(pftp_context context, const char *params)
 
 ssize_t ftpDELE(pftp_context context, const char *params)
 {
-    if ( context->access == FTP_ACCESS_NOT_LOGGED_IN )
+    if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
-    if ( context->access < FTP_ACCESS_FULL )
+    if (context->access < FTP_ACCESS_FULL)
         return sendstring(context, error550_r);
-    if ( params == NULL )
+    if (params == NULL)
         return sendstring(context, error501);
 
     if (!ftp_resolve_path(context, params,
-        sizeof(context->file_name), context->file_name))
+                          sizeof(context->file_name), context->file_name))
     {
         return sendstring(context, error550);
     }
 
-    if ( unlink(context->file_name) == 0 ) {
+    if (unlink(context->file_name) == 0) {
         sendstring(context, success250);
         writelogentry(context, " DELE: ", (char *)params);
     }
@@ -1230,21 +1234,21 @@ ssize_t ftpDELE(pftp_context context, const char *params)
 
 int pasv(pftp_context context)
 {
-    SOCKET              data_socket;
-    struct sockaddr_in  laddr;
-    int	                socketret = -1, result = 0;
-    unsigned long       c, port_count, start_offset, port_value;
-    struct	timespec    rtctime;
+    SOCKET data_socket;
+    struct sockaddr_in laddr;
+    int socketret = -1, result = 0;
+    unsigned long c, port_count, start_offset, port_value;
+    struct timespec rtctime;
 
     while (1)
     {
-        if ( context->access == FTP_ACCESS_NOT_LOGGED_IN )
+        if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         {
             sendstring(context, error530);
             break;
         }
 
-        if ( ftp_atomic_load(&context->worker_thread_valid) == 0 )
+        if (ftp_atomic_load(&context->worker_thread_valid) == 0)
         {
             sendstring(context, error550_t);
             break;
@@ -1282,18 +1286,19 @@ int pasv(pftp_context context)
             laddr.sin_addr.s_addr = context->server_ipv4;
 
             socketret = bind(data_socket, (struct sockaddr *)&laddr, sizeof(laddr));
-            if ( socketret == 0 )
+            if (socketret == 0)
                 break;
         }
 
-        if ( socketret != 0 ) {
+        if (socketret != 0) {
             close(data_socket);
             sendstring(context, error451);
             break;
         }
 
         socketret = listen(data_socket, SOMAXCONN);
-        if (socketret != 0) {
+        if (socketret != 0)
+        {
             close(data_socket);
             sendstring(context, error451);
             break;
@@ -1303,7 +1308,8 @@ int pasv(pftp_context context)
         {
             context->data_ipv4 = context->server_ipv4;
             writelogentry(context, " local client.", "");
-        } else {
+        }
+        else {
             context->data_ipv4 = g_cfg.external_interface;
             writelogentry(context, " nonlocal client.", "");
         }
@@ -1319,17 +1325,29 @@ int pasv(pftp_context context)
     return result;
 }
 
-ssize_t ftpEPSV (pftp_context context, const char *params)
+ssize_t ftpEPSV(pftp_context context, const char *params)
 {
-	__attribute__((unused)) const char *un = params;
+    __attribute__((unused)) const char *un = params;
     char text[PATH_MAX];
+
+    if ((params != NULL) && (strcasecmp(params, "ALL") == 0))
+    {
+        /* data socket belongs to a running worker, do not touch it */
+        if (ftp_atomic_load(&context->worker_thread_valid) == 0)
+            return sendstring(context, error550_t);
+
+        data_socket_close(context);
+        context->epsv_all = 1;
+        writelogentry(context, " entering extended passive mode (ALL)", "");
+        return sendstring(context, "200 EPSV ALL command successful.\r\n");
+    }
 
     if (pasv(context) == 0)
         return 1;
 
     snprintf(text, sizeof(text),
-            "229 Entering Extended Passive Mode (|||%u|)\r\n",
-            ntohs(context->data_port));
+             "229 Entering Extended Passive Mode (|||%u|)\r\n",
+             (unsigned int)ntohs(context->data_port));
 
     writelogentry(context, " entering extended passive mode", "");
 
@@ -1338,9 +1356,13 @@ ssize_t ftpEPSV (pftp_context context, const char *params)
 
 ssize_t ftpPASV(pftp_context context, const char *params)
 {
-	__attribute__((unused)) const char *un = params;
+    __attribute__((unused)) const char *un = params;
     char text[PATH_MAX];
     uint8_t b_data_ipv4[4] = {0}, b_data_port[2] = {0};
+
+    /* RFC 2428: EPSV ALL forbids all other data connection setup commands */
+    if (context->epsv_all != 0)
+        return sendstring(context, error501_epsvall);
 
     if (pasv(context) == 0)
         return 1;
@@ -1349,8 +1371,8 @@ ssize_t ftpPASV(pftp_context context, const char *params)
     memcpy(b_data_port, &context->data_port, sizeof(context->data_port));
 
     snprintf(text, sizeof(text),
-            "227 Entering Passive Mode (%u,%u,%u,%u,%u,%u).\r\n",
-			b_data_ipv4[0], b_data_ipv4[1], b_data_ipv4[2], b_data_ipv4[3], b_data_port[0], b_data_port[1]);
+             "227 Entering Passive Mode (%u,%u,%u,%u,%u,%u).\r\n",
+             b_data_ipv4[0], b_data_ipv4[1], b_data_ipv4[2], b_data_ipv4[3], b_data_port[0], b_data_port[1]);
 
     writelogentry(context, " entering passive mode", "");
 
@@ -1359,10 +1381,10 @@ ssize_t ftpPASV(pftp_context context, const char *params)
 
 ssize_t ftpPASS(pftp_context context, const char *userpass)
 {
-    char        temptext[PATH_MAX];
-    int         pswd_verified = 0;
+    char temptext[PATH_MAX];
+    int pswd_verified = 0;
 
-    if ( userpass == NULL )
+    if (userpass == NULL)
         return sendstring(context, error501);
 
     context->access = FTP_ACCESS_NOT_LOGGED_IN;
@@ -1380,38 +1402,38 @@ ssize_t ftpPASS(pftp_context context, const char *userpass)
     {
         if (!config_parse(g_cfg.config_file, context->user_name, "pswd", temptext, sizeof(temptext)))
             return sendstring(context, error530_r);
-        if ((strcmp(temptext, "*") == 0) || (strcmp(temptext, userpass) == 0) )
+        if ((strcmp(temptext, "*") == 0) || (strcmp(temptext, userpass) == 0))
             pswd_verified = 1;
     }
 
-    if ( pswd_verified )
+    if (pswd_verified)
     {
         memset(context->root_dir, 0, sizeof(context->root_dir));
         memset(temptext, 0, sizeof(temptext));
 
         if (!config_parse(g_cfg.config_file, context->user_name, "root",
-            context->root_dir, sizeof(context->root_dir)) ||
+                          context->root_dir, sizeof(context->root_dir)) ||
             (context->root_dir[0] == 0))
         {
             writelogentry(context, " PASS: account root directory is invalid", "");
             return sendstring(context, error530_b);
         }
-        
+
         config_parse(g_cfg.config_file, context->user_name, "accs", temptext, sizeof(temptext));
 
         do {
 
-            if ( strcasecmp(temptext, "admin") == 0 ) {
+            if (strcasecmp(temptext, "admin") == 0) {
                 context->access = FTP_ACCESS_FULL;
                 break;
             }
 
-            if ( strcasecmp(temptext, "upload") == 0 ) {
+            if (strcasecmp(temptext, "upload") == 0) {
                 context->access = FTP_ACCESS_CREATENEW;
                 break;
             }
 
-            if ( strcasecmp(temptext, "readonly") == 0 ) {
+            if (strcasecmp(temptext, "readonly") == 0) {
                 context->access = FTP_ACCESS_READONLY;
                 break;
             }
@@ -1429,14 +1451,14 @@ ssize_t ftpPASS(pftp_context context, const char *userpass)
 
 ssize_t ftpREST(pftp_context context, const char *params)
 {
-    char                text[PATH_MAX];
-    const char          *cp;
-    unsigned long long  value;
+    char text[PATH_MAX];
+    const char *cp;
+    unsigned long long value;
 
-    if ( context->access == FTP_ACCESS_NOT_LOGGED_IN )
+    if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
 
-    if ( params == NULL || *params == 0 )
+    if (params == NULL || *params == 0)
         return sendstring(context, error501);
 
     for (cp = params; *cp != 0; ++cp)
@@ -1454,29 +1476,29 @@ ssize_t ftpREST(pftp_context context, const char *params)
     context->rest_point = (off_t)value;
 
     snprintf(text, sizeof(text),
-            "350 REST supported. Ready to resume at byte offset %llu\r\n",
-            value);
+             "350 REST supported. Ready to resume at byte offset %llu\r\n",
+             value);
 
     return sendstring(context, text);
 }
 
 ssize_t ftpSIZE(pftp_context context, const char *params)
 {
-    struct stat	filestats;
-    char   text[2*PATH_MAX];
+    struct stat filestats;
+    char text[2 * PATH_MAX];
 
-    if ( context->access == FTP_ACCESS_NOT_LOGGED_IN )
+    if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
-    if ( params == NULL )
+    if (params == NULL)
         return sendstring(context, error501);
 
-    if (!ftp_resolve_path(context, params, 
-        sizeof(context->file_name), context->file_name))
+    if (!ftp_resolve_path(context, params,
+                          sizeof(context->file_name), context->file_name))
     {
         return sendstring(context, error550);
     }
 
-    if ( stat(context->file_name, &filestats) == 0 )
+    if (stat(context->file_name, &filestats) == 0)
     {
         snprintf(text, sizeof(text), "213 %llu\r\n", (unsigned long long int)filestats.st_size);
         sendstring(context, text);
@@ -1489,20 +1511,20 @@ ssize_t ftpSIZE(pftp_context context, const char *params)
 
 ssize_t ftpMKD(pftp_context context, const char *params)
 {
-    if ( context->access == FTP_ACCESS_NOT_LOGGED_IN )
+    if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
-    if ( context->access < FTP_ACCESS_CREATENEW )
+    if (context->access < FTP_ACCESS_CREATENEW)
         return sendstring(context, error550_r);
-    if ( params == NULL )
+    if (params == NULL)
         return sendstring(context, error501);
 
-    if (!ftp_resolve_path(context, params, 
-        sizeof(context->file_name), context->file_name))
+    if (!ftp_resolve_path(context, params,
+                          sizeof(context->file_name), context->file_name))
     {
         return sendstring(context, error550);
     }
 
-    if ( mkdir(context->file_name, 0755) == 0 ) {
+    if (mkdir(context->file_name, 0755) == 0) {
         sendstring(context, success257);
         writelogentry(context, " MKD: ", (char *)params);
     }
@@ -1514,20 +1536,20 @@ ssize_t ftpMKD(pftp_context context, const char *params)
 
 ssize_t ftpRMD(pftp_context context, const char *params)
 {
-    if ( context->access == FTP_ACCESS_NOT_LOGGED_IN )
+    if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
-    if ( context->access < FTP_ACCESS_FULL )
+    if (context->access < FTP_ACCESS_FULL)
         return sendstring(context, error550_r);
-    if ( params == NULL )
+    if (params == NULL)
         return sendstring(context, error501);
 
-    if (!ftp_resolve_path(context, params, 
-        sizeof(context->file_name), context->file_name))
+    if (!ftp_resolve_path(context, params,
+                          sizeof(context->file_name), context->file_name))
     {
         return sendstring(context, error550);
     }
 
-    if ( rmdir(context->file_name) == 0 ) {
+    if (rmdir(context->file_name) == 0) {
         sendstring(context, success250);
         writelogentry(context, " RMD: ", (char *)params);
     }
@@ -1539,16 +1561,16 @@ ssize_t ftpRMD(pftp_context context, const char *params)
 
 void *stor_thread(pthcontext tctx)
 {
-    int                 file_fd;
-    int                 file_open_errno;
-    ssize_t             wsz, sz, sz_total;
-    size_t              buffer_size;
-    char                *buffer;
-    struct timespec     t;
-    signed long long    lt0, lt1, dtx;
-    gnutls_session_t    TLS_datasession;
-    pftp_context        context = tctx->context;
-    xfer_result         xr;
+    int file_fd;
+    int file_open_errno;
+    ssize_t wsz, sz, sz_total;
+    size_t buffer_size;
+    char *buffer;
+    struct timespec t;
+    signed long long lt0, lt1, dtx;
+    gnutls_session_t TLS_datasession;
+    pftp_context context = tctx->context;
+    xfer_result xr;
 
     pthread_detach(pthread_self());
     pthread_cleanup_push(cleanup_handler, tctx);
@@ -1556,12 +1578,12 @@ void *stor_thread(pthcontext tctx)
     file_fd = -1;
     sz_total = 0;
     xr = XFER_OK;
-    file_open_errno = 0; 
+    file_open_errno = 0;
     buffer = NULL;
     TLS_datasession = NULL;
     clock_gettime(CLOCK_MONOTONIC, &t);
-    lt0 = t.tv_sec*1000000000ll + t.tv_nsec;
-    dtx = t.tv_sec+30;
+    lt0 = t.tv_sec * 1000000000ll + t.tv_nsec;
+    dtx = t.tv_sec + 30;
 
     buffer = x_malloc(TRANSMIT_BUFFER_SIZE);
     while (buffer != NULL)
@@ -1583,6 +1605,10 @@ void *stor_thread(pthcontext tctx)
             buffer_size = TRANSMIT_BUFFER_SIZE;
 
         if (tctx->fn_type == STOR_TYPE_APPEND)
+            /* RFC 959 APP: append, create the file if it does not exist */
+            file_fd = open(tctx->th_file_name, O_CREAT | O_RDWR | g_cfg.file_open_flags, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
+        else if (context->rest_point > 0)
+            /* REST + STOR (RFC 3659): resume into the existing file, no truncate */
             file_fd = open(tctx->th_file_name, O_RDWR | g_cfg.file_open_flags);
         else
             file_fd = open(tctx->th_file_name, O_CREAT | O_RDWR | O_TRUNC | g_cfg.file_open_flags, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
@@ -1596,7 +1622,21 @@ void *stor_thread(pthcontext tctx)
             break;
         }
 
-        if (lseek(file_fd, 0, SEEK_END) == (off_t)-1)
+        if ((tctx->fn_type == STOR_TYPE_RECREATE_TRUNC) && (context->rest_point > 0))
+        {
+            /*
+             * REST + STOR (RFC 3659): the client resends the file tail from
+             * the restart point, so the file is cut back to that offset and
+             * the incoming bytes replace everything behind it.
+             */
+            if ((lseek(file_fd, context->rest_point, SEEK_SET) == (off_t)-1) ||
+                (ftruncate(file_fd, context->rest_point) != 0))
+            {
+                xr = XFER_SEEK_FAIL;
+                break;
+            }
+        }
+        else if (lseek(file_fd, 0, SEEK_END) == (off_t)-1)
         {
             xr = XFER_SEEK_FAIL;
             break;
@@ -1616,7 +1656,7 @@ void *stor_thread(pthcontext tctx)
                 }
             }
             else if (sz < 0) /* socket or TLS-layer error */
-            { 
+            {
                 xr = XFER_RECV_FAIL;
                 break;
             }
@@ -1627,20 +1667,21 @@ void *stor_thread(pthcontext tctx)
         /* calculating performance */
 
         clock_gettime(CLOCK_MONOTONIC, &t);
-        lt1 = t.tv_sec*1000000000ll + t.tv_nsec;
+        lt1 = t.tv_sec * 1000000000ll + t.tv_nsec;
         dtx = lt1 - lt0;
 
         context->stats.data_rx += (size_t)sz_total;
         ++context->stats.files_rx;
 
         snprintf(buffer, buffer_size, " STOR/APPEND complete. %zd bytes (%f MBytes) total received in %f seconds (%f MBytes/s)",
-                sz_total, sz_total/1048576.0f, dtx/1000000000.0f, (1000000000.0f*sz_total)/dtx/1048576.0f);
+                 sz_total, sz_total / 1048576.0f, dtx / 1000000000.0f, (1000000000.0f * sz_total) / dtx / 1048576.0f);
         writelogentry(context, buffer, "");
 
         break;
     }
 
     file_fd_close(context);
+    context->rest_point = 0;
 
     if (buffer != NULL) {
         free(buffer);
@@ -1654,8 +1695,7 @@ void *stor_thread(pthcontext tctx)
     else {
 
         /* reply appropriate status */
-        switch (xr)
-        {
+        switch (xr) {
         case XFER_NO_FILE:
             worker_reply(context, (file_open_errno == EACCES) ? error550_r : error550);
             break;
@@ -1676,7 +1716,6 @@ void *stor_thread(pthcontext tctx)
                 worker_reply(context, error426);
             break;
         }
-
     }
 
     /* cleanup handler closes descriptors and releases the worker slot */
@@ -1687,32 +1726,44 @@ void *stor_thread(pthcontext tctx)
 
 ssize_t ftpSTOR(pftp_context context, const char *params)
 {
-    struct  stat    filestats;
+    struct stat filestats;
 
-    if ( context->access == FTP_ACCESS_NOT_LOGGED_IN )
+    if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
-    if ( context->access < FTP_ACCESS_CREATENEW )
+    if (context->access < FTP_ACCESS_CREATENEW)
         return sendstring(context, error550_r);
-    if ( params == NULL )
+    if (params == NULL)
         return sendstring(context, error501);
     if ((ftp_atomic_load(&context->worker_thread_valid) == 0) || (ftp_atomic_load(&context->file_fd) != -1))
         return sendstring(context, error550_t);
     if (!data_connection_ready(context))
         return sendstring(context, error425);
 
-    if (!ftp_resolve_path(context, params, 
-        sizeof(context->file_name), context->file_name))
+    if (!ftp_resolve_path(context, params,
+                          sizeof(context->file_name), context->file_name))
     {
         return sendstring(context, error550);
     }
 
     /* check: do not overwrite existing files if not full access */
-    if ( stat(context->file_name, &filestats) == 0 )
+    if (stat(context->file_name, &filestats) == 0)
     {
-        if ( context->access != FTP_ACCESS_FULL )
+        if (context->access != FTP_ACCESS_FULL)
             return sendstring(context, error550_r);
         /* is it a regular file? */
-        if ( !S_ISREG(filestats.st_mode) )
+        if (!S_ISREG(filestats.st_mode))
+            return sendstring(context, error550);
+        /*
+         * REST + STOR resume (RFC 3659): the restart point must lie
+         * inside the existing file.
+         */
+        if ((context->rest_point > 0) && (filestats.st_size < context->rest_point))
+            return sendstring(context, error550);
+    }
+    else
+    {
+        /* resuming into a file that does not exist cannot work */
+        if (context->rest_point > 0)
             return sendstring(context, error550);
     }
 
@@ -1724,16 +1775,16 @@ ssize_t ftpSTOR(pftp_context context, const char *params)
 
 ssize_t ftpSYST(pftp_context context, const char *params)
 {
-	__attribute__((unused)) const char *un = params;
+    __attribute__((unused)) const char *un = params;
     return sendstring(context, success215);
 }
 
 ssize_t ftpMODE(pftp_context context, const char *params)
 {
-    if ( context->access == FTP_ACCESS_NOT_LOGGED_IN )
+    if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
 
-    if ( params == NULL )
+    if (params == NULL)
         return sendstring(context, error501);
 
     switch (*params)
@@ -1755,10 +1806,10 @@ ssize_t ftpMODE(pftp_context context, const char *params)
 
 ssize_t ftpSTRU(pftp_context context, const char *params)
 {
-    if ( context->access == FTP_ACCESS_NOT_LOGGED_IN )
+    if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
 
-    if ( params == NULL )
+    if (params == NULL)
         return sendstring(context, error501);
 
     switch (*params)
@@ -1780,7 +1831,7 @@ ssize_t ftpSTRU(pftp_context context, const char *params)
 
 ssize_t ftpHELP(pftp_context context, const char *params)
 {
-	__attribute__((unused)) const char *un = params;
+    __attribute__((unused)) const char *un = params;
     return sendstring(context, success214);
 }
 
@@ -1789,13 +1840,13 @@ int isoctaldigit(char c)
     return ((c >= '0') && (c < '8'));
 }
 
-ssize_t parseCHMOD(pftp_context context, const char* params)
+ssize_t parseCHMOD(pftp_context context, const char *params)
 {
     mode_t flags = 0;
 
-    if ( context->access == FTP_ACCESS_NOT_LOGGED_IN )
+    if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
-    if ( context->access < FTP_ACCESS_FULL )
+    if (context->access < FTP_ACCESS_FULL)
         return sendstring(context, error550_r);
 
     while (isoctaldigit(*params))
@@ -1811,8 +1862,8 @@ ssize_t parseCHMOD(pftp_context context, const char* params)
     while (*params == ' ')
         ++params;
 
-    if (!ftp_resolve_path(context, params, 
-        sizeof(context->file_name), context->file_name))
+    if (!ftp_resolve_path(context, params,
+                          sizeof(context->file_name), context->file_name))
     {
         return 0;
     }
@@ -1822,7 +1873,7 @@ ssize_t parseCHMOD(pftp_context context, const char* params)
 
 ssize_t ftpSITE(pftp_context context, const char *params)
 {
-    if ( params != NULL )
+    if (params != NULL)
     {
         if (strcasecmp(params, "help") == 0)
             return sendstring(context, "200 chmod\r\n");
@@ -1841,13 +1892,13 @@ ssize_t ftpSITE(pftp_context context, const char *params)
 
 ssize_t ftpFEAT(pftp_context context, const char *params)
 {
-	__attribute__((unused)) const char *un = params;
+    __attribute__((unused)) const char *un = params;
 
-	if (g_tls_available == 0) {
+    if (g_tls_available == 0) {
         return sendstring(context, success211_no_tls);
     }
 
-	return sendstring(context, success211);
+    return sendstring(context, success211);
 }
 
 void *append_thread(pthcontext tctx)
@@ -1858,59 +1909,53 @@ void *append_thread(pthcontext tctx)
 
 ssize_t ftpAPPE(pftp_context context, const char *params)
 {
-    struct	stat	filestats;
-
-    if ( context->access == FTP_ACCESS_NOT_LOGGED_IN )
+    if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
-    if ( context->access < FTP_ACCESS_FULL )
+    if (context->access < FTP_ACCESS_FULL)
         return sendstring(context, error550_r);
-    if ( params == NULL )
+    if (params == NULL)
         return sendstring(context, error501);
     if ((ftp_atomic_load(&context->worker_thread_valid) == 0) || (ftp_atomic_load(&context->file_fd) != -1))
         return sendstring(context, error550_t);
     if (!data_connection_ready(context))
         return sendstring(context, error425);
 
-    if (!ftp_resolve_path(context, params, 
-        sizeof(context->file_name), context->file_name))
+    if (!ftp_resolve_path(context, params,
+                          sizeof(context->file_name), context->file_name))
     {
         return sendstring(context, error550);
     }
 
-    /* stat must NOT fail */
-    while (stat(context->file_name, &filestats) == 0)
-    {
-        /* do not try to "append" for directories */
-        if ( !S_ISREG(filestats.st_mode) )
-            break;
-
-        sendstring(context, interm150);
-        writelogentry(context, " APPE: ", (char *)params);
-        worker_thread_start(context, append_thread);
-        return 1;
-    }
-
-    return sendstring(context, error550);
+    /*
+     * RFC 959 APP: append to the named file, create it if it does not
+     * exist. There is no pre-check on purpose: directories and other
+     * non-regular targets fail with EISDIR in the worker's open() and
+     * are reported as 550 there.
+     */
+    sendstring(context, interm150);
+    writelogentry(context, " APPE: ", (char *)params);
+    worker_thread_start(context, append_thread);
+    return 1;
 }
 
 ssize_t ftpRNFR(pftp_context context, const char *params)
 {
-    struct stat		filestats;
+    struct stat filestats;
 
-    if ( context->access == FTP_ACCESS_NOT_LOGGED_IN )
+    if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
-    if ( context->access < FTP_ACCESS_FULL )
+    if (context->access < FTP_ACCESS_FULL)
         return sendstring(context, error550_r);
-    if ( params == NULL )
+    if (params == NULL)
         return sendstring(context, error501);
 
-    if (!ftp_resolve_path(context, params, 
-        sizeof(context->rn_from), context->rn_from))
+    if (!ftp_resolve_path(context, params,
+                          sizeof(context->rn_from), context->rn_from))
     {
         return sendstring(context, error550);
     }
 
-    if ( stat(context->rn_from, &filestats) == 0 )
+    if (stat(context->rn_from, &filestats) == 0)
     {
         writelogentry(context, " RNFR: ", context->rn_from);
         sendstring(context, interm350_ren);
@@ -1923,21 +1968,21 @@ ssize_t ftpRNFR(pftp_context context, const char *params)
 
 ssize_t ftpRNTO(pftp_context context, const char *params)
 {
-    if ( context->access == FTP_ACCESS_NOT_LOGGED_IN )
+    if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
-    if ( context->access < FTP_ACCESS_FULL )
+    if (context->access < FTP_ACCESS_FULL)
         return sendstring(context, error550_r);
-    if ( params == NULL )
+    if (params == NULL)
         return sendstring(context, error501);
 
-    if (!ftp_resolve_path(context, params, 
-        sizeof(context->file_name), context->file_name))
+    if (!ftp_resolve_path(context, params,
+                          sizeof(context->file_name), context->file_name))
     {
         memset(&context->rn_from, 0, sizeof(context->rn_from));
         return sendstring(context, error550);
     }
 
-    if ( rename(context->rn_from, context->file_name) == 0 )
+    if (rename(context->rn_from, context->file_name) == 0)
     {
         writelogentry(context, " RNTO: ", context->file_name);
         sendstring(context, success250);
@@ -1951,7 +1996,7 @@ ssize_t ftpRNTO(pftp_context context, const char *params)
 
 ssize_t ftpOPTS(pftp_context context, const char *params)
 {
-    if ( params != NULL )
+    if (params != NULL)
         if (strcasecmp(params, "utf8 on") == 0)
             return sendstring(context, "200 Always in UTF8 mode.\r\n");
 
@@ -1961,29 +2006,29 @@ ssize_t ftpOPTS(pftp_context context, const char *params)
 
 ssize_t ftpAUTH(pftp_context context, const char *params)
 {
-    if ( params == NULL )
+    if (params == NULL)
         return sendstring(context, error501);
 
-    if ( strcasecmp(params, "TLS") == 0 )
+    if (strcasecmp(params, "TLS") == 0)
     {
         if (g_tls_available == 0) {
             return sendstring(context, error502);
         }
 
         /* TLS is already active */
-        if ( context->tls_session != NULL )
+        if (context->tls_session != NULL)
             return sendstring(context, error503);
 
         /* a worker reads the session pointer, do not replace it under its feet */
-        if ( ftp_atomic_load(&context->worker_thread_valid) == 0 )
+        if (ftp_atomic_load(&context->worker_thread_valid) == 0)
             return sendstring(context, error550_t);
 
         /* ftp_init_tls_session will send a status reply */
         ftp_init_tls_session(&context->tls_session, context->control_socket, 1, NULL);
 
-        if ( context->tls_session != NULL )
+        if (context->tls_session != NULL)
         {
-            if ( ctrl_pipe_open(context) )
+            if (ctrl_pipe_open(context))
                 ftp_atomic_store(&context->ctrl_handoff, 1);
             else
                 writelogentry(context, " Control wake pipe failed, replies are not serialized", "");
@@ -1996,18 +2041,17 @@ ssize_t ftpAUTH(pftp_context context, const char *params)
 
 ssize_t ftpPBSZ(pftp_context context, const char *params)
 {
-    const char      *cp;
+    const char *cp;
 
-    if ( params == NULL ) {
+    if (params == NULL) {
         return sendstring(context, error501);
     }
 
-    if (g_tls_available == 0)
-    {
+    if (g_tls_available == 0) {
         return sendstring(context, error502);
     }
 
-    if ( context->tls_session == NULL ) {
+    if (context->tls_session == NULL) {
         return sendstring(context, error503);
     }
 
@@ -2022,24 +2066,23 @@ ssize_t ftpPBSZ(pftp_context context, const char *params)
 
 ssize_t ftpPROT(pftp_context context, const char *params)
 {
-    if ( context->access == FTP_ACCESS_NOT_LOGGED_IN ) {
+    if (context->access == FTP_ACCESS_NOT_LOGGED_IN) {
         return sendstring(context, error530);
     }
 
-    if ( params == NULL ) {
+    if (params == NULL) {
         return sendstring(context, error501);
     }
 
-   	if (g_tls_available == 0) {
+    if (g_tls_available == 0) {
         return sendstring(context, error502);
     }
 
-    if ( context->tls_session == NULL ) {
+    if (context->tls_session == NULL) {
         return sendstring(context, error503);
     }
 
-    switch (*params)
-    {
+    switch (*params) {
     case 'C':
         context->data_protection_level = 0;
         return sendstring(context, success200);
@@ -2057,9 +2100,9 @@ ssize_t ftpPROT(pftp_context context, const char *params)
 
 ssize_t mlsd_sub(char *dirname, SOCKET s, gnutls_session_t session, struct dirent *entry)
 {
-    char			text[2*PATH_MAX], *entrytype, *sizetype;
-    struct stat		filestats;
-    struct tm		ftm_fields;
+    char text[2 * PATH_MAX], *entrytype, *sizetype;
+    struct stat filestats;
+    struct tm ftm_fields;
 
     if (strcmp(entry->d_name, ".") == 0)
         return 1;
@@ -2068,38 +2111,42 @@ ssize_t mlsd_sub(char *dirname, SOCKET s, gnutls_session_t session, struct diren
 
     snprintf(text, sizeof(text), "%s/%s", dirname, entry->d_name);
 
-    if ( lstat(text, &filestats) == 0 )
+    /*
+     * If lstat fails (the entry vanished between readdir and this call)
+     * skip the line: sending the raw server-side path would be neither
+     * valid MLSD output nor safe to show.
+     */
+    if (lstat(text, &filestats) != 0)
+        return 1;
+
+    if (S_ISDIR(filestats.st_mode))
     {
-        if ( S_ISDIR(filestats.st_mode) )
-        {
-            entrytype = "dir";
-            sizetype = "sizd";
-        }
-        else
-        {
-            entrytype = "file";
-            sizetype = "size";
-        }
-
-        if (S_ISLNK(filestats.st_mode))
-        {
-            entrytype = "OS.unix=slink";
-        }
-
-        localtime_r(&filestats.st_mtime, &ftm_fields);
-        ++ftm_fields.tm_mon;
-
-        snprintf(text, sizeof(text),
-                "type=%s;%s=%llu;UNIX.mode=%lo;UNIX.owner=%lu;UNIX.group=%lu;modify=%u%02u%02u%02u%02u%02u; %s\r\n",
-                entrytype, sizetype,
-                (unsigned long long int)filestats.st_size,
-                (unsigned long int)filestats.st_mode,
-                (unsigned long int)filestats.st_uid,
-                (unsigned long int)filestats.st_gid,
-                ftm_fields.tm_year + 1900, ftm_fields.tm_mon, ftm_fields.tm_mday,
-                ftm_fields.tm_hour, ftm_fields.tm_min, ftm_fields.tm_sec, entry->d_name
-        );
+        entrytype = "dir";
+        sizetype = "sizd";
     }
+    else
+    {
+        entrytype = "file";
+        sizetype = "size";
+    }
+
+    if (S_ISLNK(filestats.st_mode))
+    {
+        entrytype = "OS.unix=slink";
+    }
+
+    localtime_r(&filestats.st_mtime, &ftm_fields);
+    ++ftm_fields.tm_mon;
+
+    snprintf(text, sizeof(text),
+             "type=%s;%s=%llu;UNIX.mode=%lo;UNIX.owner=%lu;UNIX.group=%lu;modify=%u%02u%02u%02u%02u%02u; %s\r\n",
+             entrytype, sizetype,
+             (unsigned long long int)filestats.st_size,
+             (unsigned long int)(filestats.st_mode & 07777),
+             (unsigned long int)filestats.st_uid,
+             (unsigned long int)filestats.st_gid,
+             (unsigned)(ftm_fields.tm_year + 1900), (unsigned)ftm_fields.tm_mon, (unsigned)ftm_fields.tm_mday,
+             (unsigned)ftm_fields.tm_hour, (unsigned)ftm_fields.tm_min, (unsigned)ftm_fields.tm_sec, entry->d_name);
 
     return sendstring_auto(s, session, text);
 }
@@ -2112,7 +2159,7 @@ void *mlsd_thread(pthcontext tctx)
 
 ssize_t ftpMLSD(pftp_context context, const char *params)
 {
-    struct  stat    filestats;
+    struct stat filestats;
 
     if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
@@ -2121,15 +2168,15 @@ ssize_t ftpMLSD(pftp_context context, const char *params)
     if (!data_connection_ready(context))
         return sendstring(context, error425);
 
-    if (!ftp_resolve_path(context, params, 
-        sizeof(context->file_name), context->file_name))
+    if (!ftp_resolve_path(context, params,
+                          sizeof(context->file_name), context->file_name))
     {
         return sendstring(context, error550);
     }
 
     while (stat(context->file_name, &filestats) == 0)
     {
-        if ( !S_ISDIR(filestats.st_mode) )
+        if (!S_ISDIR(filestats.st_mode))
             break;
 
         sendstring(context, interm150);
@@ -2144,12 +2191,12 @@ ssize_t ftpMLSD(pftp_context context, const char *params)
 /*
  * Receives from the protected control connection. Waits in poll() so a worker
  * can wake us up to send its reply, instead of blocking inside gnutls.
-*/
+ */
 static ssize_t ctrl_tls_recv(pftp_context context, void *buffer, size_t size)
 {
-    struct pollfd   pfd[2];
-    ssize_t         l;
-    int             rv;
+    struct pollfd pfd[2];
+    ssize_t l;
+    int rv;
 
     for (;;)
     {
@@ -2189,66 +2236,110 @@ static ssize_t ctrl_tls_recv(pftp_context context, void *buffer, size_t size)
     }
 }
 
+/*
+ * Receives one command line terminated by CRLF from the control connection.
+ * Clients (or a single TLS record) may pipeline several commands in one
+ * TCP segment; bytes following the first CRLF are kept in context->ctrl_pending
+ * and served as the next command, so nothing is dropped.
+ */
 int recvcmd(pftp_context context, char *buffer, size_t buffer_size)
 {
-    ssize_t	l, p = 0;
-    ssize_t k;
+    ssize_t l;
+    size_t p, k, scan, take;
 
-    if ( buffer_size < 5 )
+    if (buffer_size < 5)
         return 0;
 
     memset(buffer, 0, buffer_size);
+
+    /* start with bytes left over from an earlier pipelined command */
+    if (context->ctrl_pending_len != 0)
+    {
+        take = context->ctrl_pending_len;
+        if (take > buffer_size - 1)
+            take = buffer_size - 1;
+
+        memcpy(buffer, context->ctrl_pending, take);
+        memmove(context->ctrl_pending, context->ctrl_pending + take,
+                context->ctrl_pending_len - take);
+        context->ctrl_pending_len -= take;
+        p = take;
+    }
+    else
+        p = 0;
+
+    /* keep one byte for the terminating NUL */
     --buffer_size;
 
-    while (buffer_size > 0)
+    scan = 0;
+    for (;;)
     {
-        if (context->tls_session == NULL)
-            l = recv(context->control_socket, buffer+p, buffer_size, 0);
-        else
-            l = ctrl_tls_recv(context, buffer+p, buffer_size);
-
-        if ( l <= 0 )
-            return 0;
-
-        buffer_size -= (size_t)l;
-        p += l;
-        if (p >= (ssize_t)buffer_size) {
-            buffer[p-1] = 0;
-            return 0;
-        }
-
-        if ( p >= 2 )
-            if ( (buffer[p-2] == '\r') && (buffer[p-1] == '\n') )
+        /* look for a CRLF terminator in what we have so far */
+        while (scan + 1 < p)
+        {
+            if ((buffer[scan] == '\r') && (buffer[scan + 1] == '\n'))
             {
-                buffer[p-2] = 0;
+                /* bytes after the terminator belong to the next command */
+                take = p - (scan + 2);
+                if (take > 0)
+                {
+                    /* cannot exceed the buffer, but stay defensive */
+                    if (take > sizeof(context->ctrl_pending))
+                        return 0;
+
+                    memcpy(context->ctrl_pending, buffer + scan + 2, take);
+                    context->ctrl_pending_len = take;
+                }
+
+                buffer[scan] = 0;
+
                 /* Reject commands containing NUL or control characters */
-                for (k = 0; k < p - 2; ++k)
+                for (k = 0; k < scan; ++k)
                 {
                     if ((unsigned char)buffer[k] < 0x20)
                     {
                         buffer[0] = 0;
+                        context->ctrl_pending_len = 0;
                         return 0;
                     }
                 }
+
                 return 1;
             }
-    }
+            ++scan;
+        }
 
-    buffer[buffer_size-1] = 0;
-    return 0;
+        if (p >= buffer_size)
+        {
+            /* the command does not fit, refuse the session as before */
+            buffer[0] = 0;
+            context->ctrl_pending_len = 0;
+            return 0;
+        }
+
+        if (context->tls_session == NULL)
+            l = recv(context->control_socket, buffer + p, buffer_size - p, 0);
+        else
+            l = ctrl_tls_recv(context, buffer + p, buffer_size - p);
+
+        if (l <= 0)
+            return 0;
+
+        p += (size_t)l;
+    }
 }
 
 void *ftp_client_thread(void *arg)
 {
-    ftp_context             ctx __attribute__ ((aligned (16)));
-    SOCKET                  s = (SOCKET)(intptr_t)arg;
-    char                    *cmd, *params, rcvbuf[PATH_MAX];
-    const ftproutine_entry  *found;
-    ssize_t                 rv;
-    uint64_t                tn;
-    size_t                  i, cmdlen;
-    socklen_t               asz;
-    struct sockaddr_in      laddr;
+    ftp_context ctx __attribute__((aligned(16)));
+    SOCKET s = (SOCKET)(intptr_t)arg;
+    char *cmd, *params, rcvbuf[PATH_MAX];
+    const ftproutine_entry *found;
+    ssize_t rv;
+    uint64_t tn;
+    size_t i, cmdlen;
+    socklen_t asz;
+    struct sockaddr_in laddr;
 
     pthread_detach(pthread_self());
     memset(&rcvbuf, 0, sizeof(rcvbuf));
@@ -2263,7 +2354,7 @@ void *ftp_client_thread(void *arg)
     ctx.access = FTP_ACCESS_NOT_LOGGED_IN;
     ctx.control_socket = s;
     ctx.session_id = __sync_add_and_fetch(&g_newid, 1);
-       
+
     tn = __sync_fetch_and_add(&g_threads, 0);
     snprintf(rcvbuf, sizeof(rcvbuf), "<- New thread. Thread counter g_threads=%" PRIu64, tn);
 
@@ -2271,13 +2362,13 @@ void *ftp_client_thread(void *arg)
 
     memset(&laddr, 0, sizeof(laddr));
     asz = sizeof(laddr);
-    while ( getsockname(ctx.control_socket, (struct sockaddr *)&laddr, &asz) == 0 )
+    while (getsockname(ctx.control_socket, (struct sockaddr *)&laddr, &asz) == 0)
     {
         ctx.server_ipv4 = laddr.sin_addr.s_addr;
 
         memset(&laddr, 0, sizeof(laddr));
         asz = sizeof(laddr);
-        if ( getpeername(ctx.control_socket, (struct sockaddr *)&laddr, &asz) != 0 )
+        if (getpeername(ctx.control_socket, (struct sockaddr *)&laddr, &asz) != 0)
             break;
 
         ctx.client_ipv4 = laddr.sin_addr.s_addr;
@@ -2291,17 +2382,16 @@ void *ftp_client_thread(void *arg)
         memset(&rcvbuf, 0, sizeof(rcvbuf));
 
         snprintf(rcvbuf, sizeof(rcvbuf), "<- New user IP=%u.%u.%u.%u:%u",
-                laddr.sin_addr.s_addr & 0xff,
-                (laddr.sin_addr.s_addr >> 8 ) & 0xff,
-                (laddr.sin_addr.s_addr >> 16 ) & 0xff,
-                (laddr.sin_addr.s_addr >> 24 ) & 0xff,
-                ntohs(laddr.sin_port)
-        );
+                 laddr.sin_addr.s_addr & 0xff,
+                 (laddr.sin_addr.s_addr >> 8) & 0xff,
+                 (laddr.sin_addr.s_addr >> 16) & 0xff,
+                 (laddr.sin_addr.s_addr >> 24) & 0xff,
+                 ntohs(laddr.sin_port));
 
         writelogentry(&ctx, rcvbuf, "");
 
-        while ( ctx.control_socket != INVALID_SOCKET ) {
-            if ( !recvcmd(&ctx, rcvbuf, sizeof(rcvbuf)) )
+        while (ctx.control_socket != INVALID_SOCKET) {
+            if (!recvcmd(&ctx, rcvbuf, sizeof(rcvbuf)))
                 break;
 
             i = 0;
@@ -2330,23 +2420,23 @@ void *ftp_client_thread(void *arg)
                 writelogentry(&ctx, " @@ CMD: ", rcvbuf);
             else
                 writelogentry(&ctx, " @@ CMD: ", "PASS ***");
-            
+
             if (found == NULL)
                 sendstring(&ctx, error500);
 
-            if ( rv <= 0 )
+            if (rv <= 0)
                 break;
         };
 
         worker_thread_cleanup(&ctx);
 
         snprintf(rcvbuf, sizeof(rcvbuf),
-            " User disconnected. \n==== Session %u statistics ====\n"
-            "Rx: %zd bytes (%f MBytes) total received by server in %zd files,\n"
-            "Tx: %zd bytes (%f MBytes) total sent to the client in %zd files.\n",
-            ctx.session_id,
-            ctx.stats.data_rx, ctx.stats.data_rx / 1048576.0f, ctx.stats.files_rx,
-            ctx.stats.data_tx, ctx.stats.data_tx / 1048576.0f, ctx.stats.files_tx);
+                 " User disconnected. \n==== Session %u statistics ====\n"
+                 "Rx: %" PRIu64 " bytes (%f MBytes) total received by server in %" PRIu64 " files,\n"
+                 "Tx: %" PRIu64 " bytes (%f MBytes) total sent to the client in %" PRIu64 " files.\n",
+                 ctx.session_id,
+                 ctx.stats.data_rx, ctx.stats.data_rx / 1048576.0f, ctx.stats.files_rx,
+                 ctx.stats.data_tx, ctx.stats.data_tx / 1048576.0f, ctx.stats.files_tx);
 
         writelogentry(&ctx, rcvbuf, "");
         break;
@@ -2356,9 +2446,9 @@ void *ftp_client_thread(void *arg)
     data_socket_close(&ctx);
 
     /* a worker that did not stop could still write to the pipe */
-    if ( ftp_atomic_load(&ctx.busy) == 0 )
+    if (ftp_atomic_load(&ctx.busy) == 0)
         ctrl_pipe_close(&ctx);
-    
+
     pthread_mutex_destroy(&ctx.data_lock);
     close(ctx.control_socket);
     __sync_add_and_fetch(&g_client_sockets_closed, 1);
@@ -2369,7 +2459,8 @@ void *ftp_client_thread(void *arg)
     return NULL;
 }
 
-void socket_set_keepalive(int s) {
+void socket_set_keepalive(int s)
+{
     int opt = 1;
 
     if (setsockopt(s, SOL_SOCKET, SO_KEEPALIVE, &opt, sizeof(opt)) != 0)
@@ -2378,7 +2469,8 @@ void socket_set_keepalive(int s) {
         return;
     }
 
-    opt = KEEPALIVE_IDLE_SEC; /* set idle status after KEEPALIVE_IDLE_SEC seconds since last data transfer */;
+    opt = KEEPALIVE_IDLE_SEC; /* set idle status after KEEPALIVE_IDLE_SEC seconds since last data transfer */
+    
     setsockopt(s, IPPROTO_TCP, TCP_KEEPIDLE, &opt, sizeof(opt));
 
     opt = KEEPALIVE_IDLE_SEC; /* send keep alive packet every KEEPALIVE_IDLE_SEC seconds */
@@ -2390,19 +2482,19 @@ void socket_set_keepalive(int s) {
 
 void *ftpmain(void *p)
 {
-    struct  sockaddr_in laddr;
+    struct sockaddr_in laddr;
 
-    int     ftpsocket = INVALID_SOCKET,
-            client_socket,
-            socketret,
-            rv;
+    int ftpsocket = INVALID_SOCKET,
+        client_socket,
+        socketret,
+        rv;
 
-    socklen_t       asz;
-    pthread_t       th;
-    char            text[512];
+    socklen_t asz;
+    pthread_t th;
+    char text[512];
 
     ftpsocket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if ( ftpsocket == INVALID_SOCKET )
+    if (ftpsocket == INVALID_SOCKET)
     {
         printf("\r\n socket create error\r\n");
         return 0;
@@ -2416,7 +2508,7 @@ void *ftpmain(void *p)
     laddr.sin_port = htons(g_cfg.port);
     laddr.sin_addr.s_addr = g_cfg.bind_to_interface;
     socketret = bind(ftpsocket, (struct sockaddr *)&laddr, sizeof(laddr));
-    if  ( socketret != 0 ) {
+    if (socketret != 0) {
         printf("\r\n Failed to start server. Can not bind to address\r\n\r\n");
         close(ftpsocket);
         return 0;
@@ -2425,7 +2517,7 @@ void *ftpmain(void *p)
     writelogentry(NULL, success220, "");
 
     socketret = listen(ftpsocket, SOMAXCONN);
-    while ( socketret == 0 ) {
+    while (socketret == 0) {
 
         memset(&laddr, 0, sizeof(laddr));
         asz = sizeof(laddr);

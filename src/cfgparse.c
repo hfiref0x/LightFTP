@@ -3,7 +3,7 @@
  *
  *  Created on: Aug 20, 2016
  *
- *  Modified on: Sep 29, 2026
+ *  Modified on: Dec 20, 2026
  *
  *      Author: lightftp
  */
@@ -20,7 +20,8 @@ static const char *skip_comments_and_blanks(const char *p)
 
 		while (
 				(*p == ' ') ||
-				(*p == '\n')
+				(*p == '\n') ||
+                (*p == '\r')
 				)
 			++p;
 
@@ -130,7 +131,8 @@ int config_parse(
             /* If this is our target key, extract the value */
             if (strcmp(current_key, key_name) == 0) {
                 sp = 0;
-                while (*p != '\n' && *p != 0) {
+                 /* stop at CR as well, a CRLF file must not put it into the value */
+                while ((*p != '\n') && (*p != '\r') && (*p != 0)) {
                     if (sp < value_size_max)
                         value[sp++] = *p;
                     else

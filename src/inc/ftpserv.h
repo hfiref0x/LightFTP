@@ -3,7 +3,7 @@
  *
  *  Created on: Aug 20, 2016
  *
- *  Modified on: Nov 13, 2026
+ *  Modified on: Dec 21, 2026
  *
  *      Author: lightftp
  */
@@ -74,7 +74,7 @@ typedef struct {
     in_addr_t       local_ip_mask;
 } ftp_config, *pftp_config;
 
-#define FTP_VERSION          "2.4.1"
+#define FTP_VERSION          "2.4.2"
 #define CONFIG_FILE_NAME     "fftp.conf"
 #define CONFIG_SECTION_NAME  "ftpconfig"
 #define DEFAULT_FTP_PORT     21
@@ -123,6 +123,8 @@ typedef struct {
     const char          *worker_reply;
     int                 ctrl_handoff;
 
+    char                ctrl_pending[PATH_MAX];
+    size_t              ctrl_pending_len;
     pthread_t           worker_thread_id;
     /*
      * worker_thread_valid is output of pthread_create
@@ -137,6 +139,7 @@ typedef struct {
     int                 file_fd;
     int                 mode;
     int                 access;
+    int                 epsv_all;
     unsigned int        session_id;
     int                 data_protection_level;
     off_t               rest_point;
@@ -234,36 +237,37 @@ extern const char success211[];
 extern const char success211_no_tls[];
 extern const char success214[];
 
-#define success215     "215 UNIX Type: L8\r\n"
-#define success220     "220 LightFTP server ready\r\n"
-#define success221     "221 Goodbye!\r\n"
-#define success226     "226 Transfer complete. Closing data connection.\r\n"
-#define success230     "230 User logged in, proceed.\r\n"
-#define success234     "234 AUTH command OK. Initialize TLS connection.\r\n"
-#define success250     "250 Requested file action okay, completed.\r\n"
-#define success257     "257 Directory created.\r\n"
-#define error425       "425 Can not open data connection.\r\n"
-#define error426       "426 Connection closed; transfer aborted.\r\n"
-#define error450       "450 Requested file action not taken.\r\n"
-#define error451       "451 Requested action aborted. Local error in processing.\r\n"
-#define error452       "452 Requested action not taken. Insufficient storage space in system.\r\n"
-#define error500       "500 Syntax error, command unrecognized.\r\n"
-#define error500_auth  "500 AUTH unsuccessful.\r\n"
-#define error501       "501 Syntax error in parameters or arguments.\r\n"
-#define error502       "502 Command not implemented.\r\n"
-#define error503       "503 Invalid sequence of commands (AUTH TLS required prior to authentication).\r\n"
-#define error504       "504 Command not implemented for that parameter.\r\n"
-#define error530       "530 Please login with USER and PASS.\r\n"
-#define error530_b     "530 This account is disabled.\r\n"
-#define error530_r     "530 Invalid user name or password.\r\n"
-#define error550       "550 File or directory unavailable.\r\n"
-#define error550_r     "550 Permission denied.\r\n"
-#define error550_a     "550 Data channel was closed by ABOR command from client.\r\n"
-#define error550_t     "550 Another action is in progress, use ABOR command first.\r\n"
-#define error550_m     "550 Insufficient resources.\r\n"
-#define interm125      "125 Data connection already open; Transfer starting.\r\n"
-#define interm150      "150 File status okay; about to open data connection.\r\n"
-#define interm350_ren  "350 File exists. Ready to rename.\r\n"
+#define success215          "215 UNIX Type: L8\r\n"
+#define success220          "220 LightFTP server ready\r\n"
+#define success221          "221 Goodbye!\r\n"
+#define success226          "226 Transfer complete. Closing data connection.\r\n"
+#define success230          "230 User logged in, proceed.\r\n"
+#define success234          "234 AUTH command OK. Initialize TLS connection.\r\n"
+#define success250          "250 Requested file action okay, completed.\r\n"
+#define success257          "257 Directory created.\r\n"
+#define error425            "425 Can not open data connection.\r\n"
+#define error426            "426 Connection closed; transfer aborted.\r\n"
+#define error450            "450 Requested file action not taken.\r\n"
+#define error451            "451 Requested action aborted. Local error in processing.\r\n"
+#define error452            "452 Requested action not taken. Insufficient storage space in system.\r\n"
+#define error500            "500 Syntax error, command unrecognized.\r\n"
+#define error500_auth       "500 AUTH unsuccessful.\r\n"
+#define error501            "501 Syntax error in parameters or arguments.\r\n"
+#define error501_epsvall    "501 Data connection setup command rejected after EPSV ALL.\r\n"
+#define error502            "502 Command not implemented.\r\n"
+#define error503            "503 Invalid sequence of commands (AUTH TLS required prior to authentication).\r\n"
+#define error504            "504 Command not implemented for that parameter.\r\n"
+#define error530            "530 Please login with USER and PASS.\r\n"
+#define error530_b          "530 This account is disabled.\r\n"
+#define error530_r          "530 Invalid user name or password.\r\n"
+#define error550            "550 File or directory unavailable.\r\n"
+#define error550_r          "550 Permission denied.\r\n"
+#define error550_a          "550 Data channel was closed by ABOR command from client.\r\n"
+#define error550_t          "550 Another action is in progress, use ABOR command first.\r\n"
+#define error550_m          "550 Insufficient resources.\r\n"
+#define interm125           "125 Data connection already open; Transfer starting.\r\n"
+#define interm150           "150 File status okay; about to open data connection.\r\n"
+#define interm350_ren       "350 File exists. Ready to rename.\r\n"
 
 #define error451_max   "451 MAXIMUM ALLOWED USERS CONNECTED.\r\n"
 

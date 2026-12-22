@@ -3,7 +3,7 @@
  *
  *  Created on: Aug 20, 2016
  *
- *  Modified on: Sep 20, 2026
+ *  Modified on: Dec 21, 2026
  *
  *      Author: lightftp
  */
@@ -381,9 +381,9 @@ int main(int argc, char* argv[])
         na.s_addr = g_cfg.external_interface;
         printf("External ipv4   : %s\r\n", inet_ntoa(na));
 
-        printf("Port            : %u\r\n", g_cfg.port);
+        printf("Port            : %u\r\n", (unsigned)g_cfg.port);
         printf("Max users       : %" PRIu64 "\r\n", g_cfg.max_users);
-        printf("PASV port range : %u..%u\r\n", g_cfg.pasv_port_base, g_cfg.pasv_port_max);
+        printf("PASV port range : %u..%u\r\n", (unsigned)g_cfg.pasv_port_base, (unsigned)g_cfg.pasv_port_max);
 
         printf("\r\n Use with -p to generate encrypted password\r\n");
         printf("\r\n TYPE q or Ctrl+C to terminate >\r\n");
