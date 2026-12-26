@@ -1387,7 +1387,10 @@ ssize_t ftpPASS(pftp_context context, const char *userpass)
     if (userpass == NULL)
         return sendstring(context, error501);
 
-    context->access = FTP_ACCESS_NOT_LOGGED_IN;
+    /* a logged in session must issue USER before PASS */
+    if (context->access != FTP_ACCESS_NOT_LOGGED_IN)
+        return sendstring(context, error503_user);
+        
     memset(temptext, 0, sizeof(temptext));
 
     /*

@@ -3,7 +3,7 @@
  *
  *  Created on: Aug 20, 2016
  *
- *  Modified on: Dec 21, 2026
+ *  Modified on: Dec 26, 2026
  *
  *      Author: lightftp
  */
@@ -256,6 +256,7 @@ extern const char success214[];
 #define error501_epsvall    "501 Data connection setup command rejected after EPSV ALL.\r\n"
 #define error502            "502 Command not implemented.\r\n"
 #define error503            "503 Invalid sequence of commands (AUTH TLS required prior to authentication).\r\n"
+#define error503_user       "503 Invalid sequence of commands (USER required before PASS).\r\n"
 #define error504            "504 Command not implemented for that parameter.\r\n"
 #define error530            "530 Please login with USER and PASS.\r\n"
 #define error530_b          "530 This account is disabled.\r\n"
