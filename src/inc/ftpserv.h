@@ -3,7 +3,7 @@
  *
  *  Created on: Aug 20, 2016
  *
- *  Modified on: Dec 26, 2026
+ *  Modified on: Dec 28, 2026
  *
  *      Author: lightftp
  */
@@ -142,7 +142,18 @@ typedef struct {
     int                 epsv_all;
     unsigned int        session_id;
     int                 data_protection_level;
+
+    /*
+    * holds what the client sent with REST,
+    * until the next RETR, STOR or APPE consumes it
+    */
     off_t               rest_point;
+
+    /*
+    * value handed to the worker thread for the transfer 
+    * that actually starts
+    */
+    off_t               xfer_offset;
     uint64_t            block_size; // reserved for future use
     char                current_dir[PATH_MAX];
     char                user_name[PATH_MAX];

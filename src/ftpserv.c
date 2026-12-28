@@ -3,7 +3,7 @@
  *
  *  Created on: Aug 20, 2016
  *
- *  Modified on: Dec 21, 2026
+ *  Modified on: Dec 28, 2026
  *
  *      Author: lightftp
  */
@@ -1092,8 +1092,8 @@ void *retr_thread(pthcontext tctx)
         if (file_fd == -1)
             break;
 
-        offset = lseek(file_fd, context->rest_point, SEEK_SET);
-        if (offset != context->rest_point)
+        offset = lseek(file_fd, context->xfer_offset, SEEK_SET);
+        if (offset != context->xfer_offset)
             break;
 
         sent_ok = 1;
@@ -1137,7 +1137,6 @@ void *retr_thread(pthcontext tctx)
     }
 
     file_fd_close(context);
-    context->rest_point = 0;
 
     if (buffer != NULL) {
         free(buffer);
@@ -1165,6 +1164,10 @@ ssize_t ftpRETR(pftp_context context, const char *params)
 {
     struct stat filestats;
 
+    /* REST applies to this command only, whether it succeeds or not */
+    off_t rest = context->rest_point;
+    context->rest_point = 0;
+
     if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
     if ((ftp_atomic_load(&context->worker_thread_valid) == 0) || (ftp_atomic_load(&context->file_fd) != -1))
@@ -1188,6 +1191,7 @@ ssize_t ftpRETR(pftp_context context, const char *params)
 
         sendstring(context, interm150);
         writelogentry(context, " RETR: ", (char *)params);
+        context->xfer_offset = rest;
         worker_thread_start(context, retr_thread);
         return 1;
     }
@@ -1332,11 +1336,15 @@ ssize_t ftpEPSV(pftp_context context, const char *params)
 
     if ((params != NULL) && (strcasecmp(params, "ALL") == 0))
     {
+        if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
+            return sendstring(context, error530);
+
         /* data socket belongs to a running worker, do not touch it */
         if (ftp_atomic_load(&context->worker_thread_valid) == 0)
             return sendstring(context, error550_t);
 
         data_socket_close(context);
+        context->mode = MODE_PASSIVE;
         context->epsv_all = 1;
         writelogentry(context, " entering extended passive mode (ALL)", "");
         return sendstring(context, "200 EPSV ALL command successful.\r\n");
@@ -1610,7 +1618,7 @@ void *stor_thread(pthcontext tctx)
         if (tctx->fn_type == STOR_TYPE_APPEND)
             /* RFC 959 APP: append, create the file if it does not exist */
             file_fd = open(tctx->th_file_name, O_CREAT | O_RDWR | g_cfg.file_open_flags, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
-        else if (context->rest_point > 0)
+        else if (context->xfer_offset > 0)
             /* REST + STOR (RFC 3659): resume into the existing file, no truncate */
             file_fd = open(tctx->th_file_name, O_RDWR | g_cfg.file_open_flags);
         else
@@ -1625,15 +1633,15 @@ void *stor_thread(pthcontext tctx)
             break;
         }
 
-        if ((tctx->fn_type == STOR_TYPE_RECREATE_TRUNC) && (context->rest_point > 0))
+        if ((tctx->fn_type == STOR_TYPE_RECREATE_TRUNC) && (context->xfer_offset > 0))
         {
             /*
              * REST + STOR (RFC 3659): the client resends the file tail from
              * the restart point, so the file is cut back to that offset and
              * the incoming bytes replace everything behind it.
              */
-            if ((lseek(file_fd, context->rest_point, SEEK_SET) == (off_t)-1) ||
-                (ftruncate(file_fd, context->rest_point) != 0))
+            if ((lseek(file_fd, context->xfer_offset, SEEK_SET) == (off_t)-1) ||
+                (ftruncate(file_fd, context->xfer_offset) != 0))
             {
                 xr = XFER_SEEK_FAIL;
                 break;
@@ -1684,7 +1692,6 @@ void *stor_thread(pthcontext tctx)
     }
 
     file_fd_close(context);
-    context->rest_point = 0;
 
     if (buffer != NULL) {
         free(buffer);
@@ -1731,6 +1738,10 @@ ssize_t ftpSTOR(pftp_context context, const char *params)
 {
     struct stat filestats;
 
+    /* REST applies to this command only, whether it succeeds or not */
+    off_t rest = context->rest_point;
+    context->rest_point = 0;
+
     if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
     if (context->access < FTP_ACCESS_CREATENEW)
@@ -1760,18 +1771,19 @@ ssize_t ftpSTOR(pftp_context context, const char *params)
          * REST + STOR resume (RFC 3659): the restart point must lie
          * inside the existing file.
          */
-        if ((context->rest_point > 0) && (filestats.st_size < context->rest_point))
+        if ((rest > 0) && (filestats.st_size < rest))
             return sendstring(context, error550);
     }
     else
     {
         /* resuming into a file that does not exist cannot work */
-        if (context->rest_point > 0)
+        if (rest > 0)
             return sendstring(context, error550);
     }
 
     sendstring(context, interm150);
     writelogentry(context, " STOR: ", (char *)params);
+    context->xfer_offset = rest;
     worker_thread_start(context, stor_thread);
     return 1;
 }
@@ -1912,6 +1924,8 @@ void *append_thread(pthcontext tctx)
 
 ssize_t ftpAPPE(pftp_context context, const char *params)
 {
+    context->rest_point = 0;
+
     if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
     if (context->access < FTP_ACCESS_FULL)
@@ -2476,7 +2490,7 @@ void socket_set_keepalive(int s)
     }
 
     opt = KEEPALIVE_IDLE_SEC; /* set idle status after KEEPALIVE_IDLE_SEC seconds since last data transfer */
-    
+
     setsockopt(s, IPPROTO_TCP, TCP_KEEPIDLE, &opt, sizeof(opt));
 
     opt = KEEPALIVE_IDLE_SEC; /* send keep alive packet every KEEPALIVE_IDLE_SEC seconds */
