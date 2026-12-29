@@ -1877,14 +1877,14 @@ int isoctaldigit(char c)
     return ((c >= '0') && (c < '8'));
 }
 
-ssize_t parseCHMOD(pftp_context context, const char *params)
+/* returns the reply for the client and never sends it: that is up to the caller */
+static const char *parseCHMOD(pftp_context context, const char *params)
 {
     mode_t flags = 0;
 
-    if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
-        return sendstring(context, error530);
-    if (context->access < FTP_ACCESS_FULL)
-        return sendstring(context, error550_r);
+    /* a mode is required, do not treat a missing one as 000 */
+    if (!isoctaldigit(*params))
+        return error501;
 
     while (isoctaldigit(*params))
     {
@@ -1894,18 +1894,25 @@ ssize_t parseCHMOD(pftp_context context, const char *params)
     }
 
     if (*params != ' ')
-        return 0;
+        return error501;
 
     while (*params == ' ')
         ++params;
 
+    /* a name is required, do not fall back to the current directory */
+    if (*params == 0)
+        return error501;
+
     if (!ftp_resolve_path(context, params,
                           sizeof(context->file_name), context->file_name))
     {
-        return 0;
+        return error550;
     }
 
-    return (chmod(context->file_name, flags) == 0);
+    if (chmod(context->file_name, flags) != 0)
+        return ((errno == EACCES) || (errno == EPERM)) ? error550_r : error550;
+
+    return "200 chmod OK\r\n";
 }
 
 ssize_t ftpSITE(pftp_context context, const char *params)
@@ -1917,10 +1924,12 @@ ssize_t ftpSITE(pftp_context context, const char *params)
 
         if (strncasecmp(params, "chmod ", 6) == 0)
         {
-            if (parseCHMOD(context, &params[6]))
-                return sendstring(context, "200 chmod OK\r\n");
+            if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
+                return sendstring(context, error530);
+            if (context->access < FTP_ACCESS_FULL)
+                return sendstring(context, error550_r);
 
-            return sendstring(context, error501);
+            return sendstring(context, parseCHMOD(context, &params[6]));
         }
     }
 
