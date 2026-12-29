@@ -3,7 +3,7 @@
  *
  *  Created on: Aug 20, 2016
  *
- *  Modified on: Dec 28, 2026
+ *  Modified on: Dec 29, 2026
  *
  *      Author: lightftp
  */
@@ -573,6 +573,24 @@ void worker_thread_start(pftp_context context, pstartroutine fn)
     }
 }
 
+/* RFC 959 appendix II: 257 "<path>", double quotes inside the path are doubled */
+static ssize_t send_257(pftp_context context, const char *path, const char *comment)
+{
+    char quoted[2 * PATH_MAX], text[2 * PATH_MAX + 64];
+    size_t n = 0;
+
+    for (; (*path != 0) && (n + 2 < sizeof(quoted)); ++path)
+    {
+        if (*path == '"')
+            quoted[n++] = '"';
+        quoted[n++] = *path;
+    }
+    quoted[n] = 0;
+
+    snprintf(text, sizeof(text), "257 \"%s\" %s\r\n", quoted, comment);
+    return sendstring(context, text);
+}
+
 ssize_t ftpUSER(pftp_context context, const char *params)
 {
     char text[PATH_MAX];
@@ -626,13 +644,11 @@ ssize_t ftpNOOP(pftp_context context, const char *params)
 ssize_t ftpPWD(pftp_context context, const char *params)
 {
     __attribute__((__unused__)) const char *un = params;
-    char text[2 * PATH_MAX];
 
     if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
 
-    snprintf(text, sizeof(text), "257 \"%s\" is a current directory.\r\n", context->current_dir);
-    return sendstring(context, text);
+    return send_257(context, context->current_dir, "is a current directory.");
 }
 
 ssize_t ftpTYPE(pftp_context context, const char *params)
@@ -1522,6 +1538,8 @@ ssize_t ftpSIZE(pftp_context context, const char *params)
 
 ssize_t ftpMKD(pftp_context context, const char *params)
 {
+    char new_dir[PATH_MAX];
+
     if (context->access == FTP_ACCESS_NOT_LOGGED_IN)
         return sendstring(context, error530);
     if (context->access < FTP_ACCESS_CREATENEW)
@@ -1535,8 +1553,12 @@ ssize_t ftpMKD(pftp_context context, const char *params)
         return sendstring(context, error550);
     }
 
+    /* client visible path of the new directory, without the account root */
+    if (!ftp_effective_path("/", context->current_dir, params, sizeof(new_dir), new_dir))
+        return sendstring(context, error550);    
+
     if (mkdir(context->file_name, 0755) == 0) {
-        sendstring(context, success257);
+        send_257(context, new_dir, "directory created.");
         writelogentry(context, " MKD: ", (char *)params);
     }
     else

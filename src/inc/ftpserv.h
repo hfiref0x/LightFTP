@@ -255,7 +255,6 @@ extern const char success214[];
 #define success230          "230 User logged in, proceed.\r\n"
 #define success234          "234 AUTH command OK. Initialize TLS connection.\r\n"
 #define success250          "250 Requested file action okay, completed.\r\n"
-#define success257          "257 Directory created.\r\n"
 #define error425            "425 Can not open data connection.\r\n"
 #define error426            "426 Connection closed; transfer aborted.\r\n"
 #define error450            "450 Requested file action not taken.\r\n"
