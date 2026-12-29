@@ -2177,7 +2177,8 @@ ssize_t mlsd_sub(char *dirname, SOCKET s, gnutls_session_t session, struct diren
         entrytype = "OS.unix=slink";
     }
 
-    localtime_r(&filestats.st_mtime, &ftm_fields);
+    /* time values are always UTC */
+    gmtime_r(&filestats.st_mtime, &ftm_fields);
     ++ftm_fields.tm_mon;
 
     snprintf(text, sizeof(text),
